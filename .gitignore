@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+dist/
+output/
+.playwright-cli/
+_metadata/
+src-tauri/target/
+src-tauri/gen/
+.env
+.env.*
+!.env.example

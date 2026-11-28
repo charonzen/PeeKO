@@ -1,0 +1,38 @@
+/* Reused from BooMO: control feedback, content entry and search motion tokens. */
+:root {
+  --motion: cubic-bezier(.22,1,.36,1);
+  --motion-enter: cubic-bezier(.22,.72,.24,1);
+  --motion-exit: cubic-bezier(.4,0,.2,1);
+  --motion-context: cubic-bezier(.22,.74,.22,1);
+  --motion-entry-duration: .5s;
+  --motion-entry-distance: 12px;
+  --motion-entry-stagger: 60ms;
+  --motion-content-enter-distance: 14px;
+  --motion-content-enter-stagger: 28ms;
+  --motion-content-scale: .96;
+  --motion-folder-count-duration: .32s;
+  --motion-sticker-detail-flip-duration: 1.05s;
+  --motion-menu-enter-duration: .32s;
+  --motion-menu-exit-duration: .24s;
+  --mask-enter-duration: .25s;
+  --mask-exit-duration: .25s;
+  --motion-dialog-exit-duration: .25s;
+  --motion-button-transition: background .2s var(--motion),transform .24s var(--motion),border-color .2s var(--motion),color .2s var(--motion);
+  --motion-preview: cubic-bezier(.16,1.2,.3,1);
+  --motion-dialog: cubic-bezier(.16,1.32,.3,1);
+}
+:is(.icon-button,.primary-button,.secondary-button,.card-icon) {
+  transition: background .2s var(--motion), color .2s var(--motion), transform .24s var(--motion);
+}
+:is(.icon-button,.primary-button,.secondary-button,.card-icon):active:not(:disabled) { transform: scale(.96); }
+.nav-item { transition: background .2s var(--motion), color .2s var(--motion); }
+.window-title::before { transition: opacity .25s ease; }
+.card-actions { transition: opacity .18s var(--motion); }
+.search-dialog-clear { opacity: 0; scale: .82; transition: opacity .16s ease, visibility 0s linear .16s, scale .18s var(--motion), var(--motion-button-transition); }
+.has-value .search-dialog-clear { opacity: 1; scale: 1; transition-delay: 0s; }
+/* Nodes are retained during state updates, so entry only runs on insertion. */
+.search-results .poster-card { animation: content-enter .34s var(--motion-enter) backwards; }
+@keyframes content-enter { from { opacity: 0; transform: translateY(var(--motion-content-enter-distance)) scale(var(--motion-content-scale)); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

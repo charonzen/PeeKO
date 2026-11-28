@@ -1,0 +1,40 @@
+/* BooMO floating search: shared dimensions, surface, typography and shadow. */
+.desktop-shell { position: relative; --mask-sidebar-extension:var(--sidebar); }
+.desktop-shell.sidebar-collapsed { --mask-sidebar-extension:0px; }
+.search-overlay { position: absolute; grid-column: 2; grid-row: 1; inset: 0; z-index: 100; isolation: isolate; }
+.search-backdrop { position: absolute; inset: 0; z-index: -1; background: var(--mask-background); opacity: 0; transition: opacity var(--mask-exit-duration) ease; }
+.sidebar-collapsed .search-overlay { grid-column: 2; }
+.search-dialog { position: absolute; left: calc(50% - var(--mask-sidebar-extension) / 2); top: var(--content-header-height); width: min(720px, calc(100% + var(--mask-sidebar-extension) - 2 * var(--content-inline-padding))); height: 64px; margin: 0; transform: translateX(-50%); }
+.search-dialog-shell { display: flex; align-items: center; width: 100%; height: 100%; overflow: hidden; border: 1px solid var(--floating-input-edge); border-radius: 999px; background: var(--floating-input-background); box-shadow: inset 0 1px var(--floating-input-highlight), 0 2px 6px rgba(22,24,26,.03), 0 16px 40px rgba(22,24,26,.07), 0 40px 80px rgba(22,24,26,.09); backdrop-filter: blur(24px) saturate(1.12); -webkit-backdrop-filter: blur(24px) saturate(1.12); opacity: 0; transform: scale(.56); transition: opacity .16s ease, transform var(--motion-dialog-exit-duration) var(--motion-exit); }
+.search-dialog-icon { display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 auto; margin-left: 24px; color: var(--text-tertiary); }
+.search-dialog-icon .icon { width: 24px; height: 24px; }
+.search-dialog input { flex: 1; min-width: 0; height: 100%; padding: 0 18px; border: 0; outline: 0; background: transparent; color: var(--text-primary); font-family: inherit; font-size: 24px; font-weight: 500; line-height: 32px; letter-spacing: -.025em; }
+.search-dialog-clear { flex: 0 0 auto; width: var(--button-small-size); height: var(--button-small-size); margin-right: 18px; border-radius: 50%; color: var(--text-secondary); visibility: hidden; pointer-events: none; }
+.has-value .search-dialog-clear { visibility: visible; pointer-events: auto; }
+.search-status { margin:8px 0 0; padding:0 12px; color:var(--text-secondary); font-size:12px; line-height:18px; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.search-results { position: absolute; top: calc(var(--content-header-height) + 100px); bottom: 0; left: calc(-1 * var(--mask-sidebar-extension)); right: 0; overflow: auto; padding: 8px 4px 60px; }
+.search-results .poster-grid { max-width: var(--poster-grid-max-width); margin: 0 auto; }
+.search-empty { grid-column: 1 / -1; padding: 80px 24px; color: var(--text-secondary); text-align: center; }
+/* Timing and curves from BooMO ui-mask and floating-input search. */
+.search-overlay.is-open:not(.is-closing) .search-backdrop { opacity:1; transition-duration:var(--mask-enter-duration); }
+.search-overlay.is-open:not(.is-content-closing) .search-dialog-shell { opacity: 1; transform: scale(1); transition: opacity .18s ease .08s, transform .42s var(--motion-dialog) .08s; }
+.search-overlay.is-content-closing .search-dialog-shell { opacity: 0; transform: scale(.56); transition: opacity .16s ease, transform var(--motion-dialog-exit-duration) var(--motion-exit); }
+.search-overlay.is-content-closing .search-results { opacity: 0; pointer-events: none; }
+.search-results { transition: opacity .2s ease; }
+.search-overlay.is-closing .search-backdrop { opacity: 0; }
+.search-overlay.is-closing { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .search-backdrop, .search-dialog-shell, .search-results { transition: none !important; }
+}
+
+.search-dialog-clear .icon { width:var(--button-small-icon-size); height:var(--button-small-icon-size); }
+
+/* Extend the visual mask over the sidebar while keeping its navigation available. */
+:is(.search-backdrop, .ui-mask-layer)::before {
+  content:"";
+  position:absolute;
+  inset:0 100% 0 auto;
+  width:var(--mask-sidebar-extension);
+  background:inherit;
+  pointer-events:none;
+}

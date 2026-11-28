@@ -1,0 +1,30 @@
+{
+  "format": "peeko-subscriptions",
+  "version": 1,
+  "accounts": [
+    {
+      "uid": "7866613202",
+      "screenName": "三块一毛七x"
+    },
+    {
+      "uid": "7800864480",
+      "screenName": "不知名压制小人z"
+    },
+    {
+      "uid": "7211449354",
+      "screenName": "远鉴视频"
+    },
+    {
+      "uid": "7221437522",
+      "screenName": "喷火小霸王龙"
+    },
+    {
+      "uid": "7892930092",
+      "screenName": "洋脆德拉贡"
+    },
+    {
+      "uid": "7508181784",
+      "screenName": "华坚冯力士v"
+    }
+  ]
+}

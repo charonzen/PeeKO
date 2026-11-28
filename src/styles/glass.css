@@ -1,0 +1,116 @@
+/* BooMO's design tokens and glass surface rules, adapted to PeeKO's existing controls. */
+:root {
+  --background-control:rgba(255,255,255,.66);
+  --background-control-hover:rgba(255,255,255,.9);
+  --glass-capsule-border:rgba(255,255,255,.8);
+  --glass-capsule-highlight:rgba(255,255,255,.4);
+  --glass-shadow-rgb:22,24,26;
+  --glass-menu-surface:rgba(244,245,246,.96);
+  --glass-menu-edge:rgba(255,255,255,.62);
+  --glass-menu-hover:rgba(22,24,26,.05);
+  --elevation-button:0 0 1px rgba(var(--glass-shadow-rgb),.15),
+    0 2px 6px rgba(var(--glass-shadow-rgb),.02),0 8px 20px rgba(var(--glass-shadow-rgb),.02);
+  --elevation-capsule:0 0 1px rgba(var(--glass-shadow-rgb),.25);
+  --glass-compact-shadow:0 3px 10px rgba(var(--glass-shadow-rgb),.07);
+  --glass-control-filter:blur(16px);
+  --glass-menu-filter:blur(24px) saturate(1.15);
+}
+
+:root[data-theme="dark"] {
+  --background-control:rgba(36,40,42,.76);
+  --background-control-hover:rgba(46,50,52,.9);
+  --glass-capsule-border:rgba(255,255,255,.08);
+  --glass-capsule-highlight:rgba(255,255,255,.04);
+  --glass-shadow-rgb:0,0,0;
+  --glass-menu-surface:rgba(34,37,39,.96);
+  --glass-menu-edge:rgba(255,255,255,.1);
+  --glass-menu-hover:rgba(255,255,255,.07);
+  --elevation-button:0 0 1px rgba(var(--glass-shadow-rgb),.15),
+    0 2px 6px rgba(var(--glass-shadow-rgb),.02),0 8px 20px rgba(var(--glass-shadow-rgb),.02);
+}
+
+:is(.toolbar-circle,.card-icon,.search-dialog-clear,.primary-button,
+    .secondary-button,.settings-select-trigger,.resource-tag,.sliding-indicator,
+    .ui-switch-thumb,.work-update-badge,.download-tag,.download-overflow),
+.window-title::before {
+  --glass-surface:var(--background-control);
+  --glass-elevation:var(--elevation-button);
+  border:1px solid var(--glass-capsule-border);
+  background:var(--glass-surface);
+  box-shadow:inset 0 1px 0 var(--glass-capsule-highlight),var(--glass-elevation);
+  -webkit-backdrop-filter:var(--glass-control-filter);
+  backdrop-filter:var(--glass-control-filter);
+}
+
+:is(.resource-tag,.sliding-indicator,.ui-switch-thumb,.work-update-badge,.download-tag,.download-overflow),
+.window-title::before {
+  --glass-surface:var(--tooltip-background);
+  --glass-elevation:var(--elevation-capsule);
+}
+.ui-switch .ui-switch-thumb,
+:root[data-theme="dark"] .ui-switch .ui-switch-thumb {
+  --glass-elevation:var(--glass-compact-shadow);
+  border-color:var(--glass-capsule-border);
+  box-shadow:inset 0 1px 0 var(--glass-capsule-highlight),var(--glass-elevation);
+}
+
+:is(.toolbar-circle,.card-icon,.search-dialog-clear,.primary-button,
+    .secondary-button,.settings-select-trigger,.resource-tag):is(:hover,:focus-visible,[aria-expanded="true"]:not(:where(.sidebar-toggle))):not(:disabled),
+.resource-tag:active:not(:disabled) {
+  background:var(--background-control-hover);
+  color:var(--text-primary);
+}
+
+:is(.toolbar-circle,.search-dialog-clear,.primary-button,
+    .secondary-button,.settings-select-trigger):not(:disabled):active {
+  transform:scale(.96);
+}
+
+.toolbar-circle {
+  transition:var(--motion-button-transition);
+}
+.card-actions > .card-icon {
+  transition:opacity .16s ease,visibility 0s linear .16s,background .2s var(--motion),color .2s var(--motion);
+}
+.poster-card:is(:hover,:focus-visible,:has(:focus-visible)) .card-actions > .card-icon,
+.card-actions > .card-icon[aria-expanded="true"],
+.card-actions > .favorite-button.is-active { transition-delay:0s; }
+.card-icon.favorite-button.is-active:not(:hover,:active) { background:var(--background-control-hover); }
+
+.anchored-popover {
+  border:1px solid var(--glass-menu-edge);
+  background:var(--glass-menu-surface);
+  box-shadow:var(--elevation-source-menu);
+  -webkit-backdrop-filter:var(--glass-menu-filter);
+  backdrop-filter:var(--glass-menu-filter);
+}
+:is(.post-source-menu,.toolbar-more-menu,.settings-select-menu) button:is(:hover,:focus-visible) {
+  background:var(--glass-menu-hover);
+}
+
+/* Use BooMO's dark capsule colors over posters without adding a blur per grid item. */
+.poster-copy :is(.download-tag,.download-overflow) {
+  --glass-surface:rgba(38,42,44,.76);
+  --glass-capsule-border:rgba(255,255,255,.08);
+  --glass-capsule-highlight:rgba(255,255,255,.04);
+  --glass-elevation:0 0 1px rgba(0,0,0,.25);
+  background:var(--glass-surface);
+}
+.poster-copy :is(.download-tag,.download-overflow),
+.poster-card :is(.card-icon,.work-update-badge) {
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+
+@media (prefers-reduced-transparency:reduce) {
+  :root {
+    --background-control:#f1f2f2;
+    --glass-menu-surface:#f4f5f6;
+    --glass-control-filter:none;
+    --glass-menu-filter:none;
+  }
+  :root[data-theme="dark"] { --background-control:#24282a; --glass-menu-surface:#222527; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .toolbar-circle,.search-dialog-clear,.card-actions > .card-icon { transition:none; }
+}

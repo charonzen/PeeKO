@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "PeeKO",
+  "description": "追踪微博账号近期原创动态，并定时检查新内容。",
+  "version": "0.5.0",
+  "permissions": ["alarms", "cookies", "declarativeNetRequest", "scripting", "storage", "tabs"],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' https://*.weibo.cn https://*.weibo.com https://*.sinaimg.cn https://*.sina.com.cn data:;"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "PeeKO"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "weibo_image_headers",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  },
+  "background": {
+    "type": "module",
+    "service_worker": "background.js"
+  }
+}

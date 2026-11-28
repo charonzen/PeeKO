@@ -1,0 +1,61 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Referer",
+          "operation": "set",
+          "value": "https://weibo.com/"
+        }
+      ]
+    },
+    "condition": {
+      "regexFilter": "^https://([^/]+\\.)?sinaimg\\.cn/",
+      "resourceTypes": ["image", "xmlhttprequest"]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Referer",
+          "operation": "set",
+          "value": "https://weibo.com/"
+        }
+      ]
+    },
+    "condition": {
+      "regexFilter": "^https://([^/]+\\.)?sina\\.com\\.cn/",
+      "resourceTypes": ["image", "xmlhttprequest"]
+    }
+  },
+  {
+    "id": 3,
+    "priority": 2,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Referer",
+          "operation": "set",
+          "value": "https://weibo.com/"
+        },
+        {
+          "header": "Origin",
+          "operation": "set",
+          "value": "https://weibo.com"
+        }
+      ]
+    },
+    "condition": {
+      "regexFilter": "^https://(www\\.)?weibo\\.com/ajax/",
+      "resourceTypes": ["xmlhttprequest"]
+    }
+  }
+]

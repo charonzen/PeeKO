@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PeeKO</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <svg class="svg-filters" aria-hidden="true" focusable="false">
+      <filter id="liquidHeader" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="4.8" result="frosted" />
+        <feColorMatrix in="frosted" type="saturate" values="1.28" result="saturated" />
+        <feImage id="liquidHeaderMap" x="0" y="0" width="100%" height="100%" result="map" />
+        <feDisplacementMap
+          id="liquidHeaderWarp"
+          in="saturated"
+          in2="map"
+          scale="11"
+          xChannelSelector="R"
+          yChannelSelector="G"
+          result="warp"
+        />
+        <feGaussianBlur in="warp" stdDeviation="0.12" />
+      </filter>
+    </svg>
+    <main class="app">
+      <header class="topbar">
+        <div>
+          <h1>PeeKO</h1>
+          <p id="summary">尚未关注账号</p>
+        </div>
+        <div class="actions">
+          <button id="moreBtn" class="icon-button" type="button" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded="false">
+            <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="6" cy="12" r="1.35" />
+              <circle cx="12" cy="12" r="1.35" />
+              <circle cx="18" cy="12" r="1.35" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <div id="moreMenu" class="more-menu" role="menu" hidden>
+        <button id="menuRefreshBtn" type="button" role="menuitem">
+          <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 6v5h-5" />
+            <path d="M4 18v-5h5" />
+            <path d="M18.7 9A7 7 0 0 0 6.5 6.5L4 9" />
+            <path d="M5.3 15A7 7 0 0 0 17.5 17.5L20 15" />
+          </svg>
+          <span>刷新</span>
+        </button>
+        <button id="settingsBtn" type="button" role="menuitem">
+          <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 15.5A3.5 3.5 0 1 0 12 8.5a3.5 3.5 0 0 0 0 7Z" />
+            <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 1 1.5h.1a1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.5.9Z" />
+          </svg>
+          <span>设置</span>
+        </button>
+      </div>
+
+      <div class="pull-content">
+        <p id="status" class="status" role="status"></p>
+        <section id="weiboRecovery" class="weibo-recovery" hidden>
+          <div>
+            <strong>微博连接需要恢复</strong>
+            <p>后台恢复失败。打开一次微博后即可继续刷新。</p>
+          </div>
+          <button id="weiboRecoveryBtn" class="primary-button" type="button">打开微博</button>
+        </section>
+        <section id="feed" class="feed" aria-live="polite"></section>
+        <section id="settingsView" class="settings-view" hidden>
+          <div class="settings-header">
+            <button id="backBtn" class="icon-button" type="button" title="返回" aria-label="返回">
+              <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            </button>
+            <h2>设置</h2>
+          </div>
+          <section class="settings-section">
+            <h3>关联微博账号</h3>
+            <div id="weiboLinkCard" class="weibo-link-card">
+              <div class="weibo-link-copy"></div>
+              <button id="weiboLinkActionBtn" class="primary-button" type="button">登录微博</button>
+            </div>
+          </section>
+          <section class="settings-section">
+            <h3>更新内容时间范围</h3>
+            <div class="refresh-options" role="radiogroup" aria-label="更新内容时间范围">
+              <label><input type="radio" name="contentRangeDays" value="30">30天</label>
+              <label><input type="radio" name="contentRangeDays" value="60">60天</label>
+              <label><input type="radio" name="contentRangeDays" value="90">90天</label>
+            </div>
+          </section>
+          <section class="settings-section">
+            <h3>自动刷新周期</h3>
+            <div class="refresh-options" role="radiogroup" aria-label="自动刷新周期">
+              <label><input type="radio" name="refreshInterval" value="3">3小时</label>
+              <label><input type="radio" name="refreshInterval" value="6">6小时</label>
+              <label><input type="radio" name="refreshInterval" value="12">12小时</label>
+              <label><input type="radio" name="refreshInterval" value="24">24小时</label>
+            </div>
+          </section>
+          <section class="settings-section">
+            <div class="settings-section-heading">
+              <h3>订阅列表</h3>
+              <button id="toggleAddAccountBtn" class="section-icon-button" type="button" title="添加微博账号" aria-label="添加微博账号" aria-expanded="false">
+                <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+            </div>
+            <div id="subscriptionAdd" class="subscription-add" hidden>
+              <label for="accountUrl">添加微博账号</label>
+              <div class="add-row">
+                <input id="accountUrl" type="url" placeholder="粘贴微博账号地址">
+                <button id="confirmAddBtn" class="primary-button" type="button">添加</button>
+              </div>
+              <p id="addAccountFeedback" class="add-account-feedback" role="status">支持 weibo.com 和 m.weibo.cn 的账号地址。</p>
+            </div>
+            <div id="subscriptionList" class="subscription-list"></div>
+          </section>
+        </section>
+      </div>
+    </main>
+    <div id="scrollIndicator" class="scroll-indicator" aria-hidden="true"></div>
+    <script src="popup.js"></script>
+  </body>
+</html>

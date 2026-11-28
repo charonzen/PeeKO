@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createTheme } from '../src/services/theme.js';
+
+test('外观跟随系统变化，手动选择优先并在重启后恢复', () => {
+  const saved = new Map();
+  const storage = { getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value) };
+  const system = Object.assign(new EventTarget(), { matches:false });
+  const root = { dataset:{} };
+  const nativeModes = [];
+  const changes = [];
+  const options = { root, storage, system, applyWindow:mode => nativeModes.push(mode), onChange:mode => changes.push(mode) };
+  const theme = createTheme(options);
+  assert.equal(theme.preference, 'system');
+  assert.equal(root.dataset.theme, 'light');
+  system.matches = true;
+  system.dispatchEvent(new Event('change'));
+  assert.equal(root.dataset.theme, 'dark');
+  theme.set('light');
+  assert.equal(root.dataset.theme, 'light');
+  assert.equal(nativeModes.at(-1), 'light');
+  theme.dispose();
+  const restored = createTheme(options);
+  assert.equal(restored.preference, 'light');
+  assert.equal(root.dataset.theme, 'light');
+  restored.set('system');
+  assert.equal(root.dataset.theme, 'dark');
+  assert.equal(nativeModes.at(-1), null);
+  assert.deepEqual(changes, ['light', 'system']);
+  restored.dispose();
+});

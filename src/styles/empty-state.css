@@ -1,0 +1,23 @@
+/* BooMO empty-state typography, centered within the full content area, including its header. */
+.workspace { display:flex; flex-direction:column; }
+.workspace > .titlebar, .workspace > .poster-grid, .workspace > .settings-content { flex:0 0 auto; }
+.empty-state { display:grid; grid-column:1/-1; place-items:center; align-content:center; min-width:0; min-height:0; padding:24px; color:var(--text-secondary); text-align:center; }
+.empty-state-copy { display:flex; flex-direction:column; align-items:center; width:100%; max-width:420px; }
+.empty-state-copy > .icon { width:32px; height:32px; flex:0 0 32px; margin-bottom:16px; }
+.empty-state-copy strong { display:block; margin:0; color:var(--text-primary); font-size:24px; line-height:32px; font-weight:700; letter-spacing:-.025em; }
+.empty-state-copy p { margin:8px 0 0; color:var(--text-secondary); font-size:16px; line-height:24px; letter-spacing:-.015em; }
+.workspace > .page-empty { flex:1 0 auto; width:100%; height:auto; }
+.workspace > .poster-grid:has(> .empty-state) { display:grid; flex:1 0 auto; padding-block:0; }
+.workspace > .poster-grid > .empty-state { align-self:stretch; }
+.workspace > .subscriptions-page:has(> .subscription-empty) { display:flex; flex:1 0 auto; align-items:stretch; padding-block:0; }
+.subscriptions-page > .subscription-empty { flex:1; }
+.search-results:has(.search-empty) {
+  top:0; padding-block:0; overflow:visible; pointer-events:none;
+}
+.search-results > .poster-grid:has(> .search-empty) { height:100%; padding-block:0; }
+.search-results .search-empty { padding:24px; }
+
+/* Extend page empty containers behind the header to center on the whole workspace. */
+.workspace > :is(.page-empty, .poster-grid:has(> .empty-state), .subscriptions-page:has(> .subscription-empty)) { margin-top:calc(-1 * var(--content-header-height)); }
+
+.empty-state-copy > button { margin-top:16px; }

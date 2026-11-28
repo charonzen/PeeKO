@@ -1,0 +1,47 @@
+:root { color-scheme:light; }
+
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --text-primary:#f3f4f4;
+  --text-secondary:#a1a5a7;
+  --text-tertiary:#858a8d;
+  --text-quaternary:#6f7476;
+  --muted:var(--text-secondary);
+
+  /* BooMO neutral canvas #151719 anchors HCT H241.76 C3.66.
+     Sidebar T5, raised input T16 and menu T18 are resolved to sRGB. */
+  --background-page:#151719;
+  --content-background:#101214;
+
+  --sidebar-background:#0f1113;
+  --background-card:#1f2426;
+  --selector-track-background:color-mix(in srgb, var(--background-card) 85%, black);
+  --dialog-background:var(--background-card);
+  --floating-input-background:rgba(38,40,42,.97);
+  --popover-background:rgba(42,44,46,.96);
+  --tooltip-background:rgba(38,42,44,.94);
+  --background-control:rgba(36,40,42,.85);
+  --background-control-hover:rgba(46,50,52,.95);
+
+  --surface-divider:rgba(255,255,255,.07);
+  --surface-selected:rgba(255,255,255,.08);
+  --surface-hover-strong:rgba(255,255,255,.12);
+  --surface-indicator:rgba(255,255,255,.08);
+  --interaction-hover:rgba(255,255,255,.04);
+  --surface-capsule-gray:rgba(255,255,255,.08);
+  --mask-background:color-mix(in srgb,var(--background-page) 97%,transparent);
+  --glass-capsule-border:rgba(255,255,255,.10);
+  --glass-capsule-highlight:rgba(255,255,255,.08);
+  --control-edge:var(--glass-capsule-border);
+  --control-highlight:var(--glass-capsule-highlight);
+  --panel-edge:rgba(255,255,255,.04);
+  --floating-input-edge:rgba(255,255,255,.11);
+  --floating-input-highlight:rgba(255,255,255,.08);
+
+  --elevation-button:0 0 1px rgba(0,0,0,.30),0 2px 6px rgba(0,0,0,.12),0 8px 20px rgba(0,0,0,.12);
+  --poster-highlight-top:.15;
+  --poster-highlight-bottom:.05;
+  --elevation-poster-card:0 2px 4px rgba(0,0,0,.20);
+  --elevation-tooltip:0 0 1px rgba(0,0,0,.35),0 4px 12px rgba(0,0,0,.20);
+  --elevation-source-menu:inset 0 1px rgba(255,255,255,.08),0 4px 14px rgba(0,0,0,.24),0 32px 68px rgba(0,0,0,.48);
+}
