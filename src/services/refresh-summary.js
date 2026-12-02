@@ -19,10 +19,14 @@ export function summarizeRefresh(before, after, included = after) {
   return { added, updated, removed: before.length - retained.size };
 }
 
-export function refreshSummaryText(summary) {
+export function refreshSummaryText(summary, { unread, failed = 0 } = {}) {
   const parts = [];
   if (summary.added) parts.push(`新增 ${summary.added} 部作品`);
   if (summary.updated) parts.push(`更新 ${summary.updated} 部已有作品`);
   if (summary.removed) parts.push(`移出 ${summary.removed} 部作品`);
-  return parts.length ? `${parts.join('，')}。` : '没有发现新内容。';
+  if (parts.length && unread !== undefined) parts[0] = `本次${parts[0]}`;
+  if (failed) parts.push(`${failed} 个账号刷新失败`);
+  if (!parts.length) parts.push('没有发现新内容');
+  if (unread > 0 && (failed || unread !== summary.added + summary.updated)) parts.push(`当前未读 ${unread} 部`);
+  return `${parts.join('，')}。`;
 }

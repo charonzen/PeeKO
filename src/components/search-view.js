@@ -1,6 +1,7 @@
 import { emptyState } from "./empty-state.js";
 import { selectSearchPosts } from "../services/post-search.js";
 import { icon } from './icons.js';
+import { iconButton } from './icon-button.js';
 import { escapeHtml } from './html.js';
 import { posterGrid } from './poster-grid.js';
 import { workSearchDescription } from '../services/work-search-filters.js';
@@ -20,7 +21,7 @@ export function createSearchView(state, { virtual = false } = {}) {
       <form class="search-dialog" id="searchForm"><div class="search-dialog-shell ${state.query ? 'has-value' : ''}">
         <span class="search-dialog-icon">${icon('search')}</span>
         <input id="searchInput" type="text" autocomplete="off" aria-label="${label}" aria-describedby="searchStatus" value="${escapeHtml(state.query)}" placeholder="${escapeHtml(placeholder)}" />
-        <button id="searchClear" data-tooltip="清除搜索" class="icon-button search-dialog-clear" type="button" aria-label="清除搜索">${icon('close')}</button>
+        ${iconButton({ id:'searchClear', label:'清除搜索', glyph:'close', className:'icon-button search-dialog-clear' })}
       </div><p class="search-status" id="searchStatus" role="status">${escapeHtml(searchStatus())}</p></form>
       <div class="search-results">${searchResults()}</div>
     </div>`;
@@ -31,7 +32,7 @@ export function createSearchView(state, { virtual = false } = {}) {
     const posts = selectSearchPosts(state);
     const canTryAI = state.deepSeekStatus === 'bound' && !state.searchFilters && !state.searchStatus;
     const empty = posts.length ? '' : emptyState({ title:'没有找到相关内容', className:'search-empty',
-      description:canTryAI ? '按回车用 AI 搜索' : '' });
+      shortcut:canTryAI ? { before:'按回车', iconName:'enter', after:'用 AI 搜索' } : undefined });
     return posterGrid({ id:'searchGrid', mode:'search', posts, state, virtual, empty });
   }
 

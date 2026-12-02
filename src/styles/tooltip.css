@@ -3,12 +3,6 @@
   --layer-tooltip:181;
   --border-width-thin:1px;
   --tooltip-radius:10px;
-  --elevation-tooltip:0 0 1px rgba(22,24,26,.25),0 4px 12px rgba(22,24,26,.05);
-  --glass-capsule-highlight:rgba(255,255,255,.4);
-  --type-small-size:12px;
-  --type-micro-line:16px;
-  --type-micro-tracking:0;
-  --weight-medium:500;
 }
 /* One body-level tooltip, independent of trigger transforms.
    API: data-tooltip="Text"; localized copy: data-i18n-data-tooltip="key".
@@ -48,12 +42,12 @@
   white-space:normal;
   font-family:var(--font-family-sans);
   font-size:var(--type-small-size);
-  line-height:var(--type-micro-line);
-  font-weight:var(--weight-medium);
-  letter-spacing:var(--type-micro-tracking);
+  line-height:var(--type-caption-line);
+  font-weight:var(--font-weight-medium);
+  letter-spacing:0;
   text-align:center;
 }
-.ui-tooltip-label { min-width:0; padding-block:calc((var(--capsule-small-height) - var(--type-micro-line)) / 2); margin-inline:var(--tooltip-label-margin-inline); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ui-tooltip-label { min-width:0; padding-block:calc((var(--capsule-small-height) - var(--type-caption-line)) / 2); margin-inline:var(--tooltip-label-margin-inline); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ui-tooltip.is-multiline { height:auto; white-space:pre-line; text-align:left; }
 .ui-tooltip.is-multiline .ui-tooltip-label { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:var(--tooltip-max-lines); padding-block:0; white-space:pre-line; overflow-wrap:anywhere; }
 .ui-tooltip-shortcut { flex:0 0 auto; }

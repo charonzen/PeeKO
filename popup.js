@@ -421,15 +421,7 @@ function renderSubscription(account) {
   removeButton.title = "删除订阅";
   removeButton.setAttribute("aria-label", "删除订阅");
   removeButton.dataset.removeUid = account.uid;
-  removeButton.innerHTML = `
-    <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 7h16" />
-      <path d="M10 11v6" />
-      <path d="M14 11v6" />
-      <path d="M6 7l1 14h10l1-14" />
-      <path d="M9 7V4h6v3" />
-    </svg>
-  `;
+  removeButton.innerHTML = `<span class="button-icon extension-icon extension-icon-trash" aria-hidden="true"></span>`;
 
   meta.append(name, url);
   item.append(avatar, meta, removeButton);
@@ -468,11 +460,7 @@ function renderPost(post) {
   sourceLink.rel = "noreferrer";
   sourceLink.title = "打开原微博";
   sourceLink.setAttribute("aria-label", "打开原微博");
-  sourceLink.innerHTML = `
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M7 17L17 7M9 7h8v8" />
-    </svg>
-  `;
+  sourceLink.innerHTML = `<span class="source-link-icon extension-icon extension-icon-source" aria-hidden="true"></span>`;
 
   article.append(content);
   article.append(sourceLink);

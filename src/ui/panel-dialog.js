@@ -1,22 +1,25 @@
 import { motionDuration, motionStyle } from './motion-values.js';
 import { bindScrollEdgeFades } from './scroll-edge-fades.js';
 
-export const dialogHint = '<p class="ui-dialog-hint">按 <kbd>Esc</kbd> 退出</p>';
-
 // BooMO's centered panel lifecycle, scoped to ChecKO's content column.
-export function createPanelDialog({ root, doc = document, requestFrame = requestAnimationFrame, cancelFrame = cancelAnimationFrame, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches } = {}) {
+export function createPanelDialog({ root, layerSelector = "#panelLayer", doc = document, requestFrame = requestAnimationFrame, cancelFrame = cancelAnimationFrame, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches } = {}) {
   let overlay, closing, firstFrame, secondFrame, generation = 0;
   let restoreFocus, dismiss, canDismiss;
   let releaseScrollFades = [];
   const focusables = () => [...root.querySelectorAll('#appSidebar:not([inert]) [data-route]'), ...overlay.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex="0"]')];
-  function inert(value) {
+  const panels = () => [...root.querySelectorAll('#panelLayer > *, #drawerLayer > *')];
+  function inert() {
+    const layers = panels();
+    const top = layers.at(-1);
+    layers.forEach(layer => layer.toggleAttribute('inert', layer !== top));
+    const value = Boolean(top);
     root.querySelector('.workspace')?.toggleAttribute('inert', value || Boolean(root.querySelector('#searchOverlay')));
     root.querySelector('#searchOverlay')?.toggleAttribute('inert', value);
     const sidebar = root.querySelector('#appSidebar');
     sidebar?.toggleAttribute('inert', sidebar.getAttribute('aria-hidden') === 'true');
   }
   function keydown(event) {
-    if (!overlay || event.isComposing) return;
+    if (!overlay || overlay !== panels().at(-1) || event.isComposing) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (canDismiss()) dismiss(); }
     if (event.key !== 'Tab') return;
     const items = focusables(), first = items[0], last = items.at(-1), active = doc.activeElement;
@@ -31,17 +34,18 @@ export function createPanelDialog({ root, doc = document, requestFrame = request
     releaseScrollFades.forEach(release => release());
     releaseScrollFades = [];
     overlay?.remove(); overlay = null; closing = null;
-    inert(false);
+    inert();
     if (focus) {
-      const target = typeof restoreFocus === 'string' ? root.querySelector(restoreFocus) : restoreFocus;
+      const target = typeof restoreFocus === 'function' ? restoreFocus()
+        : typeof restoreFocus === 'string' ? root.querySelector(restoreFocus) : restoreFocus;
       if (target?.isConnected) target.focus({ preventScroll:true });
     }
   }
   return {
     get element() { return overlay; },
-    open(html, { focus = 'input', returnFocus = '#addAccountButton', onDismiss, dismissible = () => true } = {}) {
+    open(html, { focus = 'input', returnFocus = '#addAccountButton', onDismiss, onOpen, dismissible = () => true } = {}) {
       if (overlay) return;
-      const layer = root.querySelector('#panelLayer');
+      const layer = root.querySelector(layerSelector);
       if (!layer) return;
       closing = null;
       restoreFocus = returnFocus; dismiss = onDismiss; canDismiss = dismissible;
@@ -50,15 +54,16 @@ export function createPanelDialog({ root, doc = document, requestFrame = request
       overlay.querySelector('.ui-mask-layer').addEventListener('pointerdown', event => { event.preventDefault(); if (canDismiss()) dismiss(); });
       overlay.querySelector('[data-close-dialog]')?.addEventListener('click', () => { if (canDismiss()) dismiss(); });
       doc.addEventListener('keydown', keydown, true);
-      inert(true);
+      inert();
       const version = ++generation;
       firstFrame = requestFrame(() => { secondFrame = requestFrame(() => {
         if (version !== generation || !overlay) return;
         overlay.classList.add('is-open'); overlay.querySelector(focus)?.focus({ preventScroll: true });
+        onOpen?.(overlay);
       }); });
     },
-    sync() { if (overlay) inert(true); },
-    close() {
+    sync() { if (overlay) inert(); },
+    close({ exit } = {}) {
       if (!overlay) return Promise.resolve();
       if (closing) return closing;
       if (!overlay.classList.contains('is-open')) { destroy(); return Promise.resolve(); }
@@ -67,6 +72,12 @@ export function createPanelDialog({ root, doc = document, requestFrame = request
       current.querySelector('input')?.blur();
       current.querySelector('.ui-panel-card, .floating-input-shell')?.setAttribute('inert', '');
       closing = Promise.resolve().then(async () => {
+        if (version !== generation) return;
+        if (exit && await exit()) {
+          if (version === generation) destroy();
+          return;
+        }
+        if (version !== generation) return;
         const reduced = reducedMotion();
         const style = motionStyle(current);
         const preview = current.querySelector('.account-avatar-preview');

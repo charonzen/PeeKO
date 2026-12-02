@@ -18,11 +18,13 @@ test('收藏、通知和刷新状态更新保留卡片、已加载图片及滚�
   const cards = [...root.querySelectorAll('.poster-card')];
   const image = cards[0].querySelector('img');
   image.src = 'asset://cached'; image.dataset.loaded = 'true'; image.classList.add('is-loaded');
-  workspace.scrollTop = 420;
+  const scroller = workspace.querySelector('.workspace-scroll');
+  scroller.scrollTop = 420;
   state.favorites.add('0'); state.titleNotice = '已收藏'; state.busy = 'refresh';
   renderInto(root, views.feedView());
   assert.equal(root.querySelector('.workspace'), workspace);
-  assert.equal(workspace.scrollTop, 420);
+  assert.equal(workspace.querySelector('.workspace-scroll'), scroller);
+  assert.equal(scroller.scrollTop, 420);
   assert.deepEqual([...root.querySelectorAll('.poster-card')], cards);
   assert.equal(image.getAttribute('src'), 'asset://cached');
   assert.ok(image.classList.contains('is-loaded'));
@@ -48,6 +50,23 @@ test('相同海报合并并发请求，重复 hydrate 不重复加载', async ()
   loader.hydrate(document); loader.hydrate(document); await loader.settled();
   assert.equal(requests, 1);
   assert.deepEqual([...document.querySelectorAll('img')].map(img => img.src), ['asset://same', 'asset://same']);
+});
+
+test('滚回已加载的海报时复用图片来源，跳过重复淡入', async () => {
+  const { document } = fixture();
+  const loader = createPosterLoader({ Observer:null, resolveSource:async () => 'asset://same' });
+  const mount = async () => {
+    document.body.innerHTML = '<img class="poster-image" data-poster-url="same">';
+    const image = document.body.firstElementChild;
+    loader.hydrate(document.body);
+    await loader.settled();
+    image.dispatchEvent(new document.defaultView.Event('load'));
+    assert.ok(image.classList.contains('is-loaded'));
+    return image;
+  };
+  assert.equal((await mount()).classList.contains('is-loaded-without-fade'), false);
+  assert.equal((await mount()).classList.contains('is-loaded-without-fade'), true);
+  loader.dispose();
 });
 
 test('观察器只创建一次，清理移除的节点，销毁时断开', () => {

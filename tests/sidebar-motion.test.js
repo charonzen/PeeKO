@@ -4,74 +4,84 @@ import { parseHTML } from 'linkedom';
 import { createSidebarMotion } from '../src/ui/sidebar-motion.js';
 
 function fixture() {
-  const { document, window } = parseHTML('<div id="app"><div class="desktop-shell"><aside id="appSidebar"></aside><main id="workspace"><button id="sidebarToggle"></button><section class="poster-grid"><article><img src="poster.jpg"></article></section></main></div></div>');
+  const { document, window } = parseHTML('<div id="app"><div class="desktop-shell"><aside id="appSidebar"></aside><button id="sidebarToggle"></button><main id="workspace"><section class="poster-grid"><article class="poster-card" data-post-id="one"><img src="poster.jpg"></article></section></main></div></div>');
   const root = document.querySelector('#app');
+  const state = { sidebarOpen: true };
   const workspace = root.querySelector('#workspace');
-  root.querySelector('article').getBoundingClientRect = () => { throw new Error('card measured by toggle'); };
-  let id = 0, layouts = 0, reveals = 0, finished = 0;
-  const frames = new Map();
+  const card = root.querySelector('article');
+  const rect = (left, width) => ({ left, right:left + width, width, top:0, bottom:600, height:600 });
+  let layouts = 0;
+  const animations = [];
+  workspace.getBoundingClientRect = () => rect(0, 1000);
+  for (const [selector, open, closed] of [
+    ['#appSidebar', rect(0, 220), rect(-220, 220)],
+    ['#sidebarToggle', rect(176, 32), rect(118, 32)],
+    ['article', rect(232, 200), rect(12, 220)],
+  ]) {
+    const element = root.querySelector(selector);
+    element.getBoundingClientRect = () => state.sidebarOpen ? open : closed;
+    element.animate = recordAnimation(element);
+  }
+  function recordAnimation(element) {
+    return frames => {
+      const entry = { element, frames, cancelled:false };
+      animations.push(entry);
+      return { finished:new Promise(() => {}), cancel() { entry.cancelled = true; } };
+    };
+  }
+  const shell = root.querySelector('.desktop-shell');
+  shell.animate = recordAnimation(shell);
+  Object.defineProperty(root.querySelector('#appSidebar'), 'offsetWidth', { value:220 });
   const resizeTarget = new window.EventTarget();
   const reducedMotion = new window.EventTarget();
   reducedMotion.matches = false;
-  root.querySelector('#appSidebar').getAnimations = () => [{ finish() { finished++; } }];
-  const state = { sidebarOpen: true };
   const controller = createSidebarMotion(root, {
-    state, resizeTarget, reducedMotion,
-    requestFrame(callback) { frames.set(++id, callback); return id; },
-    cancelFrame(id) { frames.delete(id); },
-    onLayout() { layouts++; }, onReveal() { reveals++; }
+    state, resizeTarget, reducedMotion, readStyle:() => undefined,
+    onLayout() { layouts++; },
   });
-  const tick = () => { const pending = [...frames.values()]; frames.clear(); pending.forEach(callback => callback()); };
-  return { root, workspace, state, controller, frames, tick, resizeTarget, reducedMotion, window, counts: () => ({ layouts, reveals, finished }) };
+  return { root, state, card, controller, animations, resizeTarget, reducedMotion, window, layouts:() => layouts };
 }
 
-test('点击立即切换侧栏、隐藏内容，布局完成后的下一帧才重新显示', () => {
-  const { root, workspace, state, controller, tick, counts } = fixture();
-  const image = root.querySelector('img');
+test('侧栏、按钮和海报一起过渡，海报保留原有图片节点', () => {
+  const { root, state, card, controller, animations, layouts } = fixture();
+  const image = card.querySelector('img');
   controller.toggle();
   assert.equal(state.sidebarOpen, false);
   assert.equal(root.querySelector('#sidebarToggle').getAttribute('aria-expanded'), 'false');
   assert.ok(root.querySelector('#appSidebar').hasAttribute('inert'));
-  assert.ok(workspace.classList.contains('is-reflowing'));
-  assert.deepEqual(counts(), { layouts: 0, reveals: 0, finished: 0 });
-  tick();
-  assert.equal(counts().layouts, 1);
-  assert.ok(workspace.classList.contains('is-reflowing'));
-  tick();
-  assert.equal(counts().reveals, 1);
-  assert.equal(workspace.classList.contains('is-reflowing'), false);
+  assert.equal(layouts(), 1);
   assert.equal(root.querySelector('img'), image);
+  assert.equal(animations.length, 3);
+  assert.deepEqual(animations[0].frames, [
+    { '--sidebar-edge':'220px' }, { '--sidebar-edge':'0px' }
+  ]);
+  assert.equal(animations.find(entry => entry.element === card).frames[0].translate, '220px 0px');
+  assert.equal(animations.find(entry => entry.element === card).frames[0].scale, 200 / 220);
   controller.destroy();
 });
 
-test('快速连点只完成最新一次重排，取消和销毁都恢复可见内容', () => {
-  const { workspace, state, controller, tick, frames, counts } = fixture();
-  controller.toggle(); tick();
+test('连续切换替换旧动画，窗口缩放结束当前过渡', () => {
+  const { root, state, controller, animations, resizeTarget, window, layouts } = fixture();
+  controller.toggle();
+  root.querySelector('#appSidebar').getBoundingClientRect = () => ({ right:84 });
   controller.toggle();
   assert.equal(state.sidebarOpen, true);
-  assert.equal(frames.size, 1);
-  tick(); tick();
-  assert.equal(counts().reveals, 1);
-  assert.equal(workspace.classList.contains('is-reflowing'), false);
-  controller.toggle(); controller.cancel(); tick();
-  assert.equal(frames.size, 0);
-  assert.equal(workspace.classList.contains('is-reflowing'), false);
-  controller.toggle(); controller.destroy(); tick();
-  assert.equal(workspace.classList.contains('is-reflowing'), false);
+  assert.equal(layouts(), 2);
+  assert.ok(animations.slice(0, 3).every(entry => entry.cancelled));
+  assert.ok(animations.slice(3).every(entry => !entry.cancelled));
+  assert.deepEqual(animations[3].frames, [
+    { '--sidebar-edge':'84px' }, { '--sidebar-edge':'220px' }
+  ]);
+  resizeTarget.dispatchEvent(new window.Event('resize'));
+  assert.ok(animations.every(entry => entry.cancelled));
+  controller.destroy();
 });
 
-test('窗口缩放打断待处理动画；减少动态效果时同步完成布局和显示', () => {
-  const { workspace, controller, tick, frames, resizeTarget, reducedMotion, window, counts } = fixture();
-  controller.toggle();
-  resizeTarget.dispatchEvent(new window.Event('resize'));
-  tick();
-  assert.equal(frames.size, 0);
-  assert.equal(workspace.classList.contains('is-reflowing'), false);
-  assert.equal(counts().finished, 1);
+test('减少动态效果时直接应用新布局', () => {
+  const { controller, animations, reducedMotion, layouts } = fixture();
   reducedMotion.matches = true;
   controller.toggle();
-  assert.equal(frames.size, 0);
-  assert.equal(workspace.classList.contains('is-reflowing'), false);
-  assert.equal(counts().layouts, 2);
+  assert.equal(layouts(), 1);
+  assert.equal(animations.length, 0);
   controller.destroy();
 });

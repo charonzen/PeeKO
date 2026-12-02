@@ -9,7 +9,7 @@ import { workUpdateBadge } from './work-update-badge.js';
 const coverLabels = [
   ['夸克网盘', '夸克'],
   ['迅雷云盘', '迅雷'],
-  ['百度网盘', '度盘'],
+  ['百度网盘', '百度'],
   ['下载链接', '链接']
 ];
 

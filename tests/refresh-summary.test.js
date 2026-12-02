@@ -32,3 +32,10 @@ test('补入完整片名时，代表标题切换仍只计一次已有作品更�
   const after = mergeWorks([first, post('2', '独家黑幕 第2季 The Secret Season 2（2026）全8集')]);
   assert.deepEqual(summarizeRefresh(before, after), { added:0, updated:1, removed:0 });
 });
+
+test('刷新提示区分本次新增、累计未读和刷新失败数', () => {
+  const summary = { added:1, updated:0, removed:0 };
+  assert.equal(refreshSummaryText(summary, { unread:7 }), '本次新增 1 部作品，当前未读 7 部。');
+  assert.equal(refreshSummaryText(summary, { unread:1 }), '本次新增 1 部作品。');
+  assert.equal(refreshSummaryText(summary, { unread:7, failed:1 }), '本次新增 1 部作品，1 个账号刷新失败，当前未读 7 部。');
+});

@@ -1,5 +1,6 @@
-import { createPanelDialog, dialogHint } from '../ui/panel-dialog.js';
-import { actionButton, enterKeyHint, settingRow } from './settings-controls.js';
+import { dialogHint, floatingInputForm, panelMarkup } from './panel-markup.js';
+import { createPanelDialog } from '../ui/panel-dialog.js';
+import { actionButton, settingRow } from './settings-controls.js';
 
 export function deepSeekSetting(state) {
   const bound = state.deepSeekStatus === 'bound';
@@ -20,13 +21,8 @@ export function createDeepSeekSettings({ root, state, render, task, invoke, noti
 
   function open() {
     if (state.busy || panel.element) return;
-    panel.open(`<div class="panel-overlay"><div class="ui-mask-layer" aria-hidden="true"></div>
-      <div class="ui-centered-dialog ui-panel-dialog" role="dialog" aria-label="绑定 DeepSeek API Key">
-        <form class="floating-input-shell ui-dialog-content" novalidate>
-          <input class="ui-text-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="DeepSeek API Key" placeholder="DeepSeek API Key" required aria-keyshortcuts="Enter" />
-          ${enterKeyHint()}
-        </form>${dialogHint}
-      </div></div>`, { returnFocus:'#deepSeekBind', onDismiss:() => panel.close(), dismissible:() => !state.busy });
+    const content = floatingInputForm({ label:'DeepSeek API Key' }) + dialogHint;
+    panel.open(panelMarkup({ label:'绑定 DeepSeek API Key', content }), { returnFocus:'#deepSeekBind', onDismiss:() => panel.close(), dismissible:() => !state.busy });
     const overlay = panel.element;
     overlay?.querySelector('form').addEventListener('submit', event => {
       event.preventDefault();

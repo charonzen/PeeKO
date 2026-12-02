@@ -178,3 +178,21 @@ test('合并近期开播的数字片名和带句末标点的双语标题', () =>
     post('b', '旺达在哪里 第2季 Where Is Wanda Season 2（2026）第01-04集')
   ]).length, 1);
 });
+
+test('原微博抽屉可以覆盖详情，关闭后详情继续保持打开', () => {
+  const { document } = parseHTML('<html><body><main class="workspace"></main><div id="panelLayer"></div><div id="drawerLayer"></div></body></html>');
+  const root = document.body;
+  const options = { root, doc:document, requestFrame:() => 0, cancelFrame() {} };
+  const detail = createPanelDialog(options);
+  const drawer = createPanelDialog({ ...options, layerSelector:'#drawerLayer' });
+  const markup = '<div class="panel-overlay"><div class="ui-mask-layer"></div></div>';
+  detail.open(markup);
+  drawer.open(markup);
+  assert.equal(detail.element.hasAttribute('inert'), true);
+  assert.equal(drawer.element.hasAttribute('inert'), false);
+  drawer.destroy({ focus:false });
+  assert.equal(detail.element.hasAttribute('inert'), false);
+  assert.equal(root.querySelector('.workspace').hasAttribute('inert'), true);
+  detail.destroy({ focus:false });
+  assert.equal(root.querySelector('.workspace').hasAttribute('inert'), false);
+});

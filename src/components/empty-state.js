@@ -2,6 +2,9 @@ import { escapeHtml } from './html.js';
 import { icon } from './icons.js';
 import { actionButton } from './settings-controls.js';
 
-export function emptyState({ title, description = '', iconName, className = '', loading = false, action }) {
-  return `<div class="empty-state ${className}"${loading ? ' role="status"' : ''}><div class="empty-state-copy">${iconName ? icon(iconName) : ''}<strong>${escapeHtml(title)}</strong>${description ? `<p>${escapeHtml(description)}</p>` : ''}${action ? actionButton(action) : ''}</div></div>`;
+export function emptyState({ title, description = '', iconName, className = '', loading = false, action, shortcut }) {
+  const hint = shortcut
+    ? `<p class="empty-state-shortcut"><span>${escapeHtml(shortcut.before)}</span><kbd class="ui-key-capsule" aria-hidden="true">${icon(shortcut.iconName)}</kbd><span>${escapeHtml(shortcut.after)}</span></p>`
+    : description ? `<p>${escapeHtml(description)}</p>` : '';
+  return `<div class="empty-state ${className}"${loading ? ' role="status"' : ''}><div class="empty-state-copy">${iconName ? icon(iconName) : ''}<strong>${escapeHtml(title)}</strong>${hint}${action ? actionButton(action) : ''}</div></div>`;
 }

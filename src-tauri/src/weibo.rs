@@ -34,6 +34,7 @@ fn checked_url(value: &str) -> Result<Url, String> {
         || !url.username().is_empty()
         || url.password().is_some()
         || !(is_weibo(host)
+            || host == "dexter-s02e01.surge.sh"
             || external
                 .iter()
                 .any(|h| host == *h || host.ends_with(&format!(".{h}"))))
@@ -85,12 +86,7 @@ fn session_window(app: &tauri::AppHandle, mobile: bool) -> Result<WebviewWindow,
     .inner_size(1000., 760.)
     .visible(false)
     .focused(false)
-    .on_navigation(|url| {
-        url.scheme() == "https"
-            && url.host_str().is_some_and(|host| {
-                is_weibo(host) || host == "sina.com.cn" || host.ends_with(".sina.com.cn")
-            })
-    })
+    .on_navigation(session_navigation)
     .build()
     .map_err(|e| e.to_string())?;
     window.on_window_event(move |event| {
@@ -102,6 +98,123 @@ fn session_window(app: &tauri::AppHandle, mobile: bool) -> Result<WebviewWindow,
         }
     });
     Ok(window)
+}
+
+fn session_navigation(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str().is_some_and(|host| {
+            is_weibo(host) || host == "sina.com.cn" || host.ends_with(".sina.com.cn")
+        })
+}
+
+const WEIBO_DRAWER_LABEL: &str = "weibo-drawer";
+
+fn open_in_browser(url: &Url) -> Result<(), String> {
+    if !matches!(url.scheme(), "https" | "http")
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err("无效的浏览器链接".into());
+    }
+    std::process::Command::new("/usr/bin/open")
+        .arg(url.as_str())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn open_weibo_drawer_in_browser(
+    app: tauri::AppHandle,
+    webview: tauri::Webview,
+    fallback_url: Option<String>,
+) -> Result<(), String> {
+    if webview.label() != "main" {
+        return Err("此操作仅在主界面可用".into());
+    }
+    if let Some(url) = app
+        .get_webview(WEIBO_DRAWER_LABEL)
+        .and_then(|drawer| drawer.url().ok())
+        .filter(session_navigation)
+    {
+        return open_in_browser(&url);
+    }
+    let url = checked_url(fallback_url.as_deref().unwrap_or("https://weibo.com/"))?;
+    if !url.host_str().is_some_and(is_weibo) {
+        return Err("抽屉仅支持微博链接".into());
+    }
+    open_in_browser(&url)
+}
+
+const DRAWER_LINKS: &str = r#"
+document.addEventListener('click', event => {
+  const link = event.target.closest?.('a[href]');
+  const href = link?.getAttribute('href');
+  if (!event.isTrusted || !href || href.startsWith('#')) return;
+  const url = new URL(link.href, location.href);
+  if (!['http:', 'https:'].includes(url.protocol)) return;
+  const isLogin = /^(?:passport|login|auth)\./.test(url.hostname)
+    || (url.origin === location.origin && /^\/(?:login|signin|oauth2)(?:\/|$)/i.test(url.pathname));
+  if (isLogin) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  window.open(url.href, '_blank', 'noopener');
+}, true);
+"#;
+
+#[derive(serde::Deserialize)]
+pub struct DrawerBounds {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+#[tauri::command]
+pub async fn set_weibo_drawer(
+    app: tauri::AppHandle,
+    webview: tauri::Webview,
+    bounds: Option<DrawerBounds>,
+    url: Option<String>,
+) -> Result<(), String> {
+    if webview.label() != "main" {
+        return Err("此操作仅在主界面可用".into());
+    }
+    let existing = app.get_webview(WEIBO_DRAWER_LABEL);
+    let Some(bounds) = bounds else {
+        return existing.map_or(Ok(()), |drawer| drawer.close().map_err(|e| e.to_string()));
+    };
+    let position = tauri::LogicalPosition::new(bounds.x, bounds.y);
+    let size = tauri::LogicalSize::new(bounds.width, bounds.height);
+    if let Some(drawer) = existing {
+        return drawer
+            .set_bounds(tauri::Rect {
+                position: position.into(),
+                size: size.into(),
+            })
+            .map_err(|e| e.to_string());
+    }
+    // The default persistent WKWebView store is shared with the collector window.
+    session_window(&app, false)?;
+    let window = app.get_window("main").ok_or("未找到主窗口")?;
+    let target = checked_url(url.as_deref().unwrap_or("https://weibo.com/"))?;
+    if !target.host_str().is_some_and(is_weibo) {
+        return Err("抽屉仅支持微博链接".into());
+    }
+    let builder =
+        tauri::webview::WebviewBuilder::new(WEIBO_DRAWER_LABEL, WebviewUrl::External(target))
+            .focused(false)
+            .on_navigation(session_navigation)
+            .initialization_script(DRAWER_LINKS)
+            .on_new_window(|url, _| {
+                let _ = open_in_browser(&url);
+                tauri::webview::NewWindowResponse::Deny
+            });
+    window
+        .add_child(builder, position, size)
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -269,6 +382,26 @@ async fn evaluate(window: &WebviewWindow, script: String) -> Result<Value, Strin
 }
 
 #[tauri::command]
+pub async fn weibo_signed_in_profile(app: tauri::AppHandle) -> Result<Value, String> {
+    let window = session_window(&app, false)?;
+    if window.url().map_err(|e| e.to_string())?.host_str() != Some("weibo.com") {
+        return Ok(Value::Null);
+    }
+    evaluate(
+        &window,
+        r#"(() => {
+      const store = document.querySelector('#app')?.__vue_app__?.config.globalProperties.$store;
+      const config = store?.state?.config?.config || window.$CONFIG;
+      const user = config?.user;
+      const uid = String(config?.uid || user?.idstr || user?.uid || user?.id || '');
+      return /^\d+$/.test(uid) ? { uid, screenName:user?.screen_name || config?.nick || '' } : null;
+    })()"#
+            .into(),
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn weibo_page_fetch(
     app: tauri::AppHandle,
     url: String,
@@ -328,7 +461,9 @@ mod tests {
     #[test]
     fn urls_are_restricted() {
         assert!(checked_url("https://weibo.com/ajax/statuses/mymblog?uid=123").is_ok());
+        assert!(checked_url("https://dexter-s02e01.surge.sh/").is_ok());
         for u in [
+            "https://unrelated.surge.sh/",
             "http://weibo.com/",
             "https://weibo.com.evil.test/",
             "https://127.0.0.1/",

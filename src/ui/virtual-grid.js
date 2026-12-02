@@ -1,3 +1,4 @@
+import { selectFeedPosts } from '../services/feed-selection.js';
 import { fitCoverTags } from './cover-tags.js';
 import { isFavorite } from "../services/works.js";
 import { renderInto } from './reconcile.js';
@@ -12,10 +13,11 @@ export function visibleRows(count, { columns, step, top, height }) {
 }
 
 // Reuse one viewport renderer for discovery, favorites and search. Only the
-// viewport plus one buffer row exists in the layout and accessibility trees.
+// viewport plus one buffer row contains real cards; nearby spacer space shows placeholders.
 export function createVirtualGrids(root, { state, hydrate, requestFrame = requestAnimationFrame, cancelFrame = cancelAnimationFrame, Observer = globalThis.ResizeObserver, readStyle = getComputedStyle } = {}) {
   const grids = new Map();
   let frame = 0;
+  let tagLayoutVersion = 0;
   const observer = Observer ? new Observer(entries => {
     for (const entry of entries) {
       const record = grids.get(entry.target);
@@ -33,10 +35,11 @@ export function createVirtualGrids(root, { state, hydrate, requestFrame = reques
       const record = grids.get(grid);
       const mode = grid.dataset.virtualGrid;
       const filters = mode === 'search' ? state.searchFilters : undefined;
+      const source = mode === 'search' ? selectSearchPosts(state) : mode === 'feed' ? selectFeedPosts(state) : state.posts;
       const selection = mode === 'search' ? `${state.route}:${state.query.trim().toLowerCase()}:${state.route === 'starred' ? favorites : ''}` : mode === 'starred' ? favorites : '';
-      if (record.source !== state.posts || record.selection !== selection || record.filters !== filters) {
-        record.posts = mode === 'search' ? selectSearchPosts(state) : mode === 'starred' ? state.posts.filter(post => isFavorite(post, state.favorites)) : state.posts;
-        record.source = state.posts;
+      if (record.source !== source || record.selection !== selection || record.filters !== filters) {
+        record.posts = mode === 'starred' ? source.filter(post => isFavorite(post, state.favorites)) : source;
+        record.source = source;
         record.selection = selection;
         record.rendered = null;
         if (mode === 'search') {
@@ -47,7 +50,7 @@ export function createVirtualGrids(root, { state, hydrate, requestFrame = reques
         record.filters = filters;
       }
       if (!record.posts.length) { record.rendered = null; continue; }
-      const scroller = grid.closest('.workspace, .search-results');
+      const scroller = grid.closest('.workspace-scroll, .search-results');
       const style = readStyle(grid);
       const rect = grid.getBoundingClientRect();
       const innerWidth = rect.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -63,27 +66,35 @@ export function createVirtualGrids(root, { state, hydrate, requestFrame = reques
       const step = cardWidth * 1.5 + gap;
       const top = scroller.getBoundingClientRect().top - rect.top;
       const range = visibleRows(record.posts.length, { columns, step, top, height: scroller.clientHeight });
-      const key = `${range.start}:${range.end}:${range.before}:${range.after}:${favorites}`;
+      const key = `${range.start}:${range.end}:${range.before}:${range.after}:${scroller.clientHeight}:${favorites}`;
       if (record.rendered === key && record.workUpdates === state.workUpdates) {
         if (record.tagWidth !== cardWidth) {
           record.tagWidth = cardWidth;
-          fitCoverTags(grid, readStyle);
+          fitCoverTags(grid, readStyle, cardWidth, tagLayoutVersion);
         }
         continue;
       }
-      const spacer = (name, size) => size > 0 ? `<div id="${grid.id}${name}" class="virtual-spacer" aria-hidden="true" style="height:${Math.max(0, size - gap)}px"></div>` : '';
-      renderInto(grid, spacer('Top', range.before) + record.posts.slice(range.start, range.end).map(post => postCard(post, state)).join('') + spacer('Bottom', range.after));
+      const placeholderBudget = Math.ceil(scroller.clientHeight / step) * columns;
+      const spacer = (edge, size, count) => size > 0
+        ? `<div id="${grid.id}${edge}" class="virtual-spacer virtual-spacer-${edge.toLowerCase()}" aria-hidden="true" style="height:${Math.max(0, size - gap)}px"><div class="virtual-placeholders">${'<span></span>'.repeat(Math.min(placeholderBudget, count))}</div></div>`
+        : '';
+      renderInto(grid,
+        spacer('Top', range.before, range.start)
+        + record.posts.slice(range.start, range.end).map(post => postCard(post, state)).join('')
+        + spacer('Bottom', range.after, record.posts.length - range.end));
+
       if (state.busy) grid.querySelectorAll('button').forEach(button => { button.disabled = true; });
       record.rendered = key;
       record.workUpdates = state.workUpdates;
       record.tagWidth = cardWidth;
-      fitCoverTags(grid, readStyle);
+      fitCoverTags(grid, readStyle, cardWidth, tagLayoutVersion);
       hydrate(grid);
     }
   }
   function schedule() { if (!frame) frame = requestFrame(() => { frame = 0; update(); }); }
-  function scroll(event) { if (event.target.matches?.('.workspace, .search-results')) schedule(); }
+  function scroll(event) { if (event.target.matches?.('.workspace-scroll, .search-results')) schedule(); }
   function remeasureTags() {
+    tagLayoutVersion++;
     for (const record of grids.values()) record.tagWidth = undefined;
     schedule();
   }

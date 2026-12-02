@@ -4,6 +4,7 @@ import { motionDuration, motionStyle } from './motion-values.js';
 export function createTitleMotion(root, { reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches } = {}) {
   let viewport, page, previous = '', pending = '', animations = [], version = 0;
   let lastCount = '';
+  let previousFilter = '';
   function settle(html) {
     const line = viewport.ownerDocument.createElement('div');
     line.className = 'title-line'; line.innerHTML = html;
@@ -13,21 +14,33 @@ export function createTitleMotion(root, { reducedMotion = () => window.matchMedi
   function roll() {
     if (!viewport?.isConnected || !pending || pending === previous || animations.length) return;
     const next = pending;
+    const filter = viewport.dataset.titleFilter || '';
+    const filterChanged = filter !== previousFilter;
+    previousFilter = filter;
+    const currentCount = viewport.querySelector('.title-count');
+    const starredCount = page === '收藏' && viewport.dataset.titleCount;
+    if (currentCount && starredCount) {
+      currentCount.textContent = starredCount;
+      previous = next;
+      lastCount = starredCount;
+      return;
+    }
     if (!previous || reducedMotion()) {
       const count = settle(next).querySelector('.title-count');
       if (count) lastCount = count.textContent;
       return;
     }
-    const fromWidth = viewport.getBoundingClientRect().width;
+    const widthTarget = filterChanged ? viewport.closest('.window-title') : viewport;
+    const fromWidth = widthTarget.getBoundingClientRect().width;
     const old = viewport.querySelector('.title-line').cloneNode(true);
     old.classList.add('title-line-previous'); old.setAttribute('aria-hidden', 'true');
     const line = settle(next);
     const badge = line.querySelector('.title-count');
     const nextCount = badge?.textContent;
-    const rollCount = page === '发现' && lastCount && nextCount && lastCount !== nextCount;
+    const rollCount = !filterChanged && page === '发现' && lastCount && nextCount && lastCount !== nextCount;
     if (rollCount) badge.textContent = lastCount;
     if (nextCount) lastCount = nextCount;
-    const toWidth = viewport.getBoundingClientRect().width;
+    const toWidth = widthTarget.getBoundingClientRect().width;
     viewport.append(old);
     const style = motionStyle(viewport);
     const timing = {
@@ -38,7 +51,7 @@ export function createTitleMotion(root, { reducedMotion = () => window.matchMedi
     const cycle = ++version;
     animations = [old.animate([{ transform:'translateY(0)', opacity:1 }, { transform:'translateY(-105%)', opacity:0 }], timing), line.animate([{ transform:'translateY(105%)', opacity:0 }, { transform:'translateY(0)', opacity:1 }], timing)];
     if (fromWidth > 0 && toWidth > 0 && Math.abs(fromWidth - toWidth) > .5) {
-      animations.push(viewport.animate([{ width:`${fromWidth}px` }, { width:`${toWidth}px` }], timing));
+      animations.push(widthTarget.animate([{ width:`${fromWidth}px` }, { width:`${toWidth}px` }], timing));
     }
     Promise.all(animations.map(item => item.finished.catch(() => {}))).then(() => {
       if (cycle !== version) return;
@@ -69,7 +82,7 @@ export function createTitleMotion(root, { reducedMotion = () => window.matchMedi
     const current = root.querySelector('.title-viewport');
     if (!current) return;
     if (current !== viewport || page !== current.dataset.titlePage) {
-      destroy(); viewport = current; page = current.dataset.titlePage; previous = ''; lastCount = '';
+      destroy(); viewport = current; page = current.dataset.titlePage; previous = ''; lastCount = ''; previousFilter = '';
     }
     pending = current.dataset.titleHtml;
     roll();

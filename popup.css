@@ -350,21 +350,10 @@ button:disabled {
   color: #000;
 }
 
-#moreBtn .button-icon {
-  fill: currentColor;
-  stroke: none;
-}
-
 .button-icon {
   display: block;
   width: 18.5px;
   height: 18.5px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.1;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
 }
 
 .icon-button.is-loading .button-icon {
@@ -407,11 +396,6 @@ button:disabled {
 .menu-icon {
   width: 17px;
   height: 17px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
   flex: 0 0 auto;
 }
 
@@ -889,14 +873,9 @@ button:disabled {
   backdrop-filter: none;
 }
 
-.source-link svg {
+.source-link-icon {
   width: 14px;
   height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .post-content {
@@ -1008,3 +987,12 @@ button:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.extension-icon { display:inline-block; background:currentColor; mask:var(--extension-icon) center / contain no-repeat; }
+.extension-icon-more { --extension-icon:url('public/icons/more.svg'); }
+.extension-icon-refresh { --extension-icon:url('public/icons/refresh.svg'); }
+.extension-icon-settings { --extension-icon:url('public/icons/settings.svg'); }
+.extension-icon-chevron-left { --extension-icon:url('public/icons/chevron-left.svg'); }
+.extension-icon-plus { --extension-icon:url('public/icons/plus.svg'); }
+.extension-icon-trash { --extension-icon:url('public/icons/trash.svg'); }
+.extension-icon-source { --extension-icon:url('public/icons/arrow-up-right.svg'); }

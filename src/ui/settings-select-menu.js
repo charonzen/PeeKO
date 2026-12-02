@@ -1,9 +1,9 @@
-import { enterMenu, exitMenu } from './menu-motion.js';
-import { anchoredPosition, anchoredSpacing } from './anchored-position.js';
+import { exitMenu } from './menu-motion.js';
+import { showAnchoredMenu } from './anchored-menu.js';
 import { icon } from '../components/icons.js';
 
 export function bindSettingsSelectMenus({ app, workspace, signal }) {
-  const triggers = app.querySelectorAll('.settings-select-trigger');
+  const triggers = app.querySelectorAll('[data-select-id]');
   if (!triggers.length) return;
   const doc = app.ownerDocument;
   const view = doc.defaultView;
@@ -51,14 +51,9 @@ export function bindSettingsSelectMenus({ app, workspace, signal }) {
         });
         menu.append(item);
       }
-      doc.body.append(menu);
-      const rect = trigger.getBoundingClientRect();
-      const position = anchoredPosition(rect, menu, view, anchoredSpacing(view.getComputedStyle(menu)),
-        { preferAbove:false, align:'end', constrainHeight:true });
-      Object.assign(menu.style, { left:`${position.left}px`, top:`${position.top}px`, maxHeight:`${position.availableHeight}px` });
+      showAnchoredMenu(menu, trigger, { align:trigger.dataset.selectAlign || 'end', constrainHeight:true });
       trigger.setAttribute('aria-controls', menu.id);
       trigger.setAttribute('aria-expanded', 'true');
-      enterMenu(menu, trigger);
       (menu.querySelector('[aria-checked="true"]') || menu.firstElementChild)?.focus({ preventScroll:true });
     }
     trigger.addEventListener('click', () => {

@@ -3,21 +3,28 @@ import assert from "node:assert/strict";
 import { createWeiboEngine } from "../shared/weibo-engine.js";
 import { createDesktopWatcher, migrateLegacyState, toDisplayPosts } from "../src/services/watcher.js";
 
-function fixture(fetchStrategy = 'mobile', onProgress = () => {}, comments = []) {
+function fixture(fetchStrategy = 'mobile', onProgress = () => {}, comments = [], qrPayloads = {}, mobileComments = []) {
   let state = { schemaVersion: 1, accounts: [], posts: [], contentRangeDays: 30, refreshIntervalHours: 6, linkedWeiboAccount: { linked: true } };
   let requests = 0;
+  const scanned = [];
   let rejectRequests = false;
   const transport = async (command, args) => {
     if (command === 'read_watcher_state') return structuredClone(state);
     if (command === 'write_watcher_state') { state = structuredClone(args.value); return; }
     if (command === 'ensure_weibo_session') return;
+    if (command === 'scan_comment_qr') {
+      scanned.push(args.url);
+      return qrPayloads[args.url] || [];
+    }
     if (command === 'weibo_cookie') return args.name === 'SUB' ? 'fixture-cookie' : '';
     if (command === 'desktop_fetch' || command === 'weibo_page_fetch') {
       requests++;
       if (rejectRequests) throw new Error('HTTP 403: fixture rejection');
       const url = new URL(args.url);
       let payload = { ok: 1, data: { cards: [] } };
+      if (url.hostname === 't.cn') return { status:200, url:'https://pan.quark.cn/s/from-short-qr', text:'', contentType:'text/html' };
       if (url.pathname.endsWith('/buildComments')) payload.data = comments;
+      else if (url.pathname.endsWith('/hotflow')) payload.data = { data:mobileComments };
       else if (url.pathname === '/ajax/profile/info') payload.data.user = { id:'12345', screen_name:'测试账号', avatar_hd:'https://tvax2.sinaimg.cn/avatar.jpg' };
       else if (url.searchParams.get('type') === 'uid') payload.data.userInfo = { id: url.searchParams.get('value'), screen_name: '测试账号' };
       else if ((url.pathname.includes('getIndex') || url.pathname.includes('mymblog')) && (!url.searchParams.has('page') || url.searchParams.get('page') === '1')) {
@@ -31,7 +38,7 @@ function fixture(fetchStrategy = 'mobile', onProgress = () => {}, comments = [])
     throw Error(`Unexpected command: ${command}`);
   };
   const watcher = createDesktopWatcher({ call: transport, fetchStrategy, onProgress });
-  return { watcher, rejectNetwork() { rejectRequests = true; }, get state() { return state; }, get requests() { return requests; } };
+  return { watcher, scanned, rejectNetwork() { rejectRequests = true; }, get state() { return state; }, get requests() { return requests; } };
 }
 
 test('桌面网页接口使用相同原创和日期过滤规则', async () => {
@@ -141,10 +148,38 @@ test('正文已有夸克链接时，仍收集作者评论里的迅雷和百度�
   assert.equal((html.match(/class="download-tag"/g) || []).length, 3);
   assert.match(html, />夸克<\/span>/);
   assert.match(html, />迅雷<\/span>/);
-  assert.match(html, />度盘<\/span>/);
+  assert.match(html, />百度<\/span>/);
   const downloadLinks = [...card.downloadLinks, 'https://pan.quark.cn/s/another', 'https://example.org/share'].reverse();
   const groupedHtml = postCard({ ...card, downloadLinks }, { favorites:new Set() });
-  assert.deepEqual([...groupedHtml.matchAll(/class="download-tag">([^<]+)<\/span>/g)].map(match => match[1]), ['夸克', '迅雷', '度盘', '链接']);
+  assert.deepEqual([...groupedHtml.matchAll(/class="download-tag">([^<]+)<\/span>/g)].map(match => match[1]), ['夸克', '迅雷', '百度', '链接']);
   assert.doesNotMatch(html, /unrelated/);
+  f.watcher.dispose();
+});
+
+test('只解析帖主评论图片的二维码，合并现有网盘链接并忽略无关地址', async () => {
+  const ownImage = 'https://wx1.sinaimg.cn/large/author-qr.jpg';
+  const otherImage = 'https://wx1.sinaimg.cn/large/other-qr.jpg';
+  const link = 'https://pan.baidu.com/s/from-qr';
+  const f = fixture('web', () => {}, [
+    { id:'c1', user:{ id:'12345' }, pic:{ large:{ url:ownImage } }, text:link },
+    { id:'c2', user:{ id:'98765' }, pic:{ large:{ url:otherImage } } },
+  ], { [ownImage]:[link, 'https://pan.xunlei.com/s/from-qr', 'https://example.com/other'] });
+  await f.watcher.engine.addAccount('12345');
+  assert.deepEqual(f.scanned, [ownImage]);
+  assert.deepEqual(f.state.posts[0].downloadLinks, [
+    'https://pan.quark.cn/s/one', link, 'https://pan.xunlei.com/s/from-qr',
+  ]);
+  f.watcher.dispose();
+});
+
+test('桌面评论缺图时读取移动评论中的图片 ID，并解析二维码短链', async () => {
+  const id = 'abcdef1234567890';
+  const image = `https://wx1.sinaimg.cn/large/${id}.jpg`;
+  const f = fixture('web', () => {}, [], { [image]:['https://t.cn/qr-test'] }, [
+    { id:'mobile-c1', user:{ idstr:'12345' }, pic:{ pic_id:id } },
+  ]);
+  await f.watcher.engine.addAccount('12345');
+  assert.deepEqual(f.scanned, [image]);
+  assert.ok(f.state.posts[0].downloadLinks.includes('https://pan.quark.cn/s/from-short-qr'));
   f.watcher.dispose();
 });

@@ -34,7 +34,7 @@ test('主题选择器在后台刷新时仍可点击并传递所选主题', () =>
 });
 
 test('内容区 Header 同步当前滚动位置，回到顶部时清除滚动状态', () => {
-  const { document, window } = parseHTML('<div id="app"><main class="workspace"><header class="titlebar"><button id="backToTop" inert></button></header></main></div>');
+  const { document, window } = parseHTML('<div id="app"><main class="workspace"><header class="titlebar"><button id="backToTop" inert></button></header><div class="workspace-scroll"></div></main></div>');
   const previous = globalThis.document;
   let previousRequest;
   const previousCancel = window.cancelAnimationFrame;
@@ -42,8 +42,8 @@ test('内容区 Header 同步当前滚动位置，回到顶部时清除滚动状
   globalThis.document = document;
   try {
     const app = document.querySelector('#app');
-    const workspace = app.querySelector('.workspace');
-    const header = workspace.querySelector('.titlebar');
+    const workspace = app.querySelector('.workspace-scroll');
+    const header = app.querySelector('.titlebar');
     const button = header.querySelector('button');
     Object.defineProperty(workspace, 'clientHeight', { value:720 });
     let frame;
@@ -55,6 +55,7 @@ test('内容区 Header 同步当前滚动位置，回到顶部时清除滚动状
     workspace.scrollTop = 120;
     bind();
     assert.equal(header.classList.contains('is-scrolled'), true);
+    assert.equal(workspace.classList.contains('has-scroll-before'), true);
     assert.equal(button.hasAttribute('inert'), true);
     workspace.scrollTop = 720;
     workspace.dispatchEvent(new window.Event('scroll'));
@@ -75,17 +76,19 @@ test('内容区 Header 同步当前滚动位置，回到顶部时清除滚动状
     frame(150);
     assert.ok(workspace.scrollTop > 0);
     assert.ok(earlyBrakingPosition - lateBrakingPosition > lateBrakingPosition - workspace.scrollTop);
-    frame(175);
-    assert.equal(Math.round(workspace.scrollTop), 60);
+    const glideStartTime = 70 + 240 * Math.log(20) / 8.55;
+    frame(glideStartTime);
+    assert.equal(Math.round(workspace.scrollTop), 120);
     const startGlide = workspace.scrollTop;
-    frame(195);
+    frame(glideStartTime + 20);
     assert.ok(Math.abs((startGlide - workspace.scrollTop) / 20 - 9 * .05) < .02);
-    frame(410);
+    frame(650);
     assert.ok(workspace.scrollTop > 0 && workspace.scrollTop < 5);
-    frame(460);
+    frame(700);
     assert.equal(workspace.scrollTop, 0);
     workspace.dispatchEvent(new window.Event('scroll'));
     assert.equal(header.classList.contains('is-scrolled'), false);
+    assert.equal(workspace.classList.contains('has-scroll-before'), false);
     assert.equal(button.hasAttribute('inert'), true);
     workspace.scrollTop = 1440;
     workspace.dispatchEvent(new window.Event('scroll'));
@@ -95,8 +98,8 @@ test('内容区 Header 同步当前滚动位置，回到顶部时清除滚动状
     assert.equal(Math.round(workspace.scrollTop), 1170);
     frame(70);
     assert.equal(Math.round(workspace.scrollTop), 1080);
-    frame(255);
-    assert.equal(Math.round(workspace.scrollTop), 60);
+    frame(glideStartTime + 80);
+    assert.equal(Math.round(workspace.scrollTop), 120);
   } finally {
     window.requestAnimationFrame = previousRequest;
     window.cancelAnimationFrame = previousCancel;

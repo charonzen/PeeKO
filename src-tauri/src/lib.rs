@@ -2,12 +2,18 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, sync::Mutex};
 use tauri::Manager;
+mod app_updates;
+#[cfg(target_os = "macos")]
+mod comment_qr;
 mod deepseek;
 mod douban;
+#[cfg(target_os = "macos")]
+mod imdb;
 mod storage;
 mod subscription_transfer;
 mod weibo;
 mod window_chrome;
+mod work_identity;
 
 
 #[cfg(target_os = "macos")]
@@ -183,7 +189,12 @@ fn open_external(url: String) -> Result<(), String> {
         "https://kdocs.cn/",
         "https://www.aliyundrive.com/",
     ];
-    if !allowed.iter().any(|prefix| url.starts_with(prefix))
+    let app_repository = matches!(
+        url.as_str(),
+        "https://github.com/charonzen/PeeKO" | "https://github.com/charonzen/PeeKO/tags"
+    );
+    if !app_repository
+        && !allowed.iter().any(|prefix| url.starts_with(prefix))
         && douban::subject_url(&url).as_deref() != Some(url.as_str())
         && douban::synopsis_source_url(&url).is_none()
     {
@@ -205,15 +216,29 @@ async fn fetch_poster(app: tauri::AppHandle, url: String) -> Result<String, Stri
         .await.map_err(|error| error.to_string())?
 }
 
+#[tauri::command]
+async fn poster_tint(app: tauri::AppHandle, url: String) -> Result<Option<String>, String> {
+    static JOBS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let _permit = JOBS.acquire().await.map_err(|error| error.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        cached_poster(app, url).map(|path| poster_preview::tint(PathBuf::from(path).as_path()))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn is_weibo_image_url(url: &tauri::Url) -> bool {
+    let host = url.host_str().unwrap_or("");
+    url.scheme() == "https"
+        && (host == "sinaimg.cn" || host.ends_with(".sinaimg.cn"))
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+
 fn cached_poster(app: tauri::AppHandle, url: String) -> Result<String, String> {
     let image_url = tauri::Url::parse(&url).map_err(|_| "unsupported image URL")?;
-    let host = image_url.host_str().unwrap_or("");
-    if image_url.scheme() != "https"
-        || !(host == "sinaimg.cn" || host.ends_with(".sinaimg.cn"))
-        || image_url.port().is_some()
-        || !image_url.username().is_empty()
-        || image_url.password().is_some()
-    {
+    if !is_weibo_image_url(&image_url) {
         return Err("unsupported image URL".into());
     }
     let directory = app
@@ -334,6 +359,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             window_chrome::window_controls_right,
+            app_updates::check_app_update,
 
 
             list_posts,
@@ -346,9 +372,14 @@ pub fn run() {
             deepseek::interpret_work_search,
             deepseek::match_work_regions,
             douban::lookup_douban_detail,
+            #[cfg(target_os = "macos")]
+            imdb::lookup_imdb_rating,
             save_preference,
             open_external,
             fetch_poster,
+            #[cfg(target_os = "macos")]
+            comment_qr::scan_comment_qr,
+            poster_tint,
             subscription_transfer::export_subscriptions,
             subscription_transfer::import_subscriptions,
             subscription_transfer::import_example_subscriptions,
@@ -357,6 +388,9 @@ pub fn run() {
             list_favorites,
             set_favorite,
             weibo::ensure_weibo_session,
+            weibo::set_weibo_drawer,
+            weibo::open_weibo_drawer_in_browser,
+            weibo::weibo_signed_in_profile,
             weibo::weibo_cookie,
             weibo::desktop_fetch,
             weibo::weibo_page_fetch

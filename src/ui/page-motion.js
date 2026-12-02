@@ -9,8 +9,8 @@ export function createPageMotion(root, { reducedMotion = window.matchMedia('(pre
     animations.forEach(animation => animation.cancel());
     animations = [];
   }
-  function update(nextRoute, { loading = false, force = false } = {}) {
-    if (loading || (!force && nextRoute === route)) return;
+  function update(nextRoute, { loading = false } = {}) {
+    if (loading || nextRoute === route) return;
     route = nextRoute;
     cancel();
     if (reducedMotion.matches) return;
@@ -20,7 +20,7 @@ export function createPageMotion(root, { reducedMotion = window.matchMedia('(pre
     const cards = workspace.querySelector('.poster-grid');
     const elements = [...workspace.querySelectorAll(cards
       ? '.poster-grid > .poster-card, .poster-grid > .empty-state'
-      : '.settings-content > *, .workspace > .page-empty')].filter(element => {
+      : '.settings-content > *, .workspace-scroll > .page-empty')].filter(element => {
       const rect = element.getBoundingClientRect();
       return rect.bottom > viewport.top && rect.top < viewport.bottom && rect.right > viewport.left && rect.left < viewport.right;
     });

@@ -1,5 +1,5 @@
-import { enterMenu, exitMenu } from '../ui/menu-motion.js';
-import { anchoredPosition, anchoredSpacing } from '../ui/anchored-position.js';
+import { exitMenu } from '../ui/menu-motion.js';
+import { showAnchoredMenu } from '../ui/anchored-menu.js';
 import { localDetails } from '../services/work-display.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './html.js';
@@ -49,21 +49,14 @@ export function createSourceMenu({ root, openUrl, beforeOpen = () => {} }) {
     beforeOpen();
     const entries = JSON.parse(button.dataset.sourceEntries);
     anchor = button;
-    menu.innerHTML = entries.map(([url, author, episode]) =>
-      `<button type="button" data-source-url="${escapeHtml(url)}"><span class="post-source-author">${escapeHtml(author)}</span>${episode ? ` <span class="post-source-episode">${escapeHtml(episode)}</span>` : ''}</button>`).join('');
-    menu.style.removeProperty('--source-menu-space');
-    doc.body.append(menu);
-    const spacing = anchoredSpacing(view.getComputedStyle?.(menu));
-    const { left, top, availableHeight } = anchoredPosition(button.getBoundingClientRect(), menu, view, spacing, {
-      preferAbove:false, align:'end', constrainHeight:true
-    });
-    menu.style.setProperty('--source-menu-space', `${availableHeight}px`);
-    menu.style.left = `${left}px`;
-    menu.style.top = `${top}px`;
+    menu.setAttribute('aria-label', button.dataset.linkMenuLabel || '微博来源');
+    menu.classList.toggle('is-compact', Boolean(button.dataset.linkMenuLabel));
+    menu.innerHTML = entries.map(([url, author, episode, glyph], index) =>
+      `<button type="button" data-source-url="${escapeHtml(url)}" data-link-index="${index}">${glyph ? icon(glyph) : ''}<span class="post-source-author">${escapeHtml(author)}</span>${episode ? ` <span class="post-source-episode">${escapeHtml(episode)}</span>` : ''}</button>`).join('');
+    showAnchoredMenu(menu, button, { constrainHeight:true, heightLimit:'--source-menu-space' });
     button.setAttribute('data-tooltip-suppressed', '');
     button.setAttribute('aria-expanded', 'true');
     button.setAttribute('aria-controls', menu.id);
-    enterMenu(menu, button);
     menu.querySelector('button')?.focus({ preventScroll:true });
   }
 
@@ -72,8 +65,10 @@ export function createSourceMenu({ root, openUrl, beforeOpen = () => {} }) {
   listen(doc, 'click', event => {
     const button = event.target.closest?.('button');
     if (button?.dataset.sourceUrl && menu.contains(button)) {
+      const entries = anchor && JSON.parse(anchor.dataset.sourceEntries);
+      const url = entries?.[Number(button.dataset.linkIndex)]?.[0] || button.dataset.sourceUrl;
       close(true);
-      openUrl(button.dataset.sourceUrl);
+      openUrl(url);
       return;
     }
     if (menu.contains(event.target)) return;

@@ -14,7 +14,7 @@ function patch(current, next) {
   const preserveChildren = next.hasAttribute('data-preserve-children');
   const image = current.matches('.poster-image');
   const samePoster = image && current.dataset.posterUrl === next.dataset.posterUrl;
-  const runtime = new Set(['is-loaded', 'is-scrolled', 'is-open', 'is-content-closing', 'is-closing']);
+  const runtime = new Set(['is-loaded', 'is-loaded-without-fade', 'is-scrolled', 'is-open', 'is-content-closing', 'is-closing']);
   for (const attr of [...current.attributes]) {
     if (attr.name === 'inert' && current.matches('.toolbar-more-menu')) continue;
     if (samePoster && ['src', 'data-loaded'].includes(attr.name)) continue;
@@ -27,16 +27,24 @@ function patch(current, next) {
     if (attr.name === 'class') value = [...new Set([...value.split(' '), ...[...current.classList].filter(name => runtime.has(name))])].join(' ');
     if (current.getAttribute(attr.name) !== value) current.setAttribute(attr.name, value);
   }
-  if (image && !samePoster) { current.removeAttribute('src'); current.removeAttribute('data-loaded'); current.classList.remove('is-loaded'); }
+  if (image && !samePoster) { current.removeAttribute('src'); current.removeAttribute('data-loaded'); current.classList.remove('is-loaded', 'is-loaded-without-fade'); }
   const selectedValue = next.matches('.settings-select') ? next.value : undefined;
   if (!preserveChildren) reconcileChildren(current, next);
   if (selectedValue !== undefined && current.value !== selectedValue) current.value = selectedValue;
 }
 
 export function reconcileChildren(parent, next) {
+  const desiredNodes = [...next.childNodes];
   const keyed = new Map([...parent.childNodes].filter(key).map(node => [key(node), node]));
+  if (parent.hasAttribute('data-virtual-grid')) {
+    // Remove retired rows before inserting incoming ones, so overlapping cards never move for a range shift.
+    const desiredKeys = new Set(desiredNodes.map(key));
+    for (const [id, node] of keyed) {
+      if (!desiredKeys.has(id)) node.remove();
+    }
+  }
   let cursor = parent.firstChild;
-  for (const desired of [...next.childNodes]) {
+  for (const desired of desiredNodes) {
     const existing = key(desired) ? keyed.get(key(desired)) : cursor && compatible(cursor, desired) ? cursor : null;
     if (existing && compatible(existing, desired)) {
       if (existing !== cursor) parent.insertBefore(existing, cursor);

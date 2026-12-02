@@ -3,17 +3,19 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createPostDetail } from "./components/post-detail.js";
 import { createSourceMenu } from "./components/source-menu.js";
 import { createLayoutPopover } from "./components/layout-popover.js";
-import { createDoubanDetailsLoader } from './services/douban-details.js';
+import { createWorkDetailsLoader } from './services/work-details-cache.js';
+import { createAboutSettings } from './components/about-settings.js';
 import { createDeepSeekSettings } from './components/deepseek-settings.js';
 import { formatCollectionProgress } from "./services/collection-progress.js";
 import { createFeedController } from "./services/feed-controller.js";
 import { createTitleMotion } from "./ui/title-motion.js";
+import { createWeiboDrawer } from "./components/weibo-drawer.js";
 import { createAddAccountDialog } from "./components/add-account-dialog.js";
 import { isFavorite } from "./services/works.js";
 import { clearWorkUpdate, countUnreadWorks, loadWorkUpdates, saveWorkUpdates, workNotice } from './services/work-updates.js';
 import { createResourcePicker } from "./components/resource-picker.js";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { hydratePosters, resolvePosterSource } from "./services/posters.js";
+import { hydratePosters, resolvePosterSource, resolvePosterTint } from "./services/posters.js";
 import { createDesktopWatcher } from "./services/watcher.js";
 
 import { createSearchController } from "./ui/search-controller.js";
@@ -49,7 +51,7 @@ const layoutPopover = createLayoutPopover({
   onTagsChange:virtualGrids.remeasureTags,
   beforeOpen:tooltips.hide
 });
-const sidebarMotion = createSidebarMotion(app, { state, beforeToggle() { layoutPopover.close(); sourceMenu.close(); tooltips.hide(); pageMotion.cancel(); }, onLayout: virtualGrids.update, onReveal: () => pageMotion.update(state.route, { loading: state.loading, force: true }) });
+const sidebarMotion = createSidebarMotion(app, { state, beforeToggle() { layoutPopover.close(); sourceMenu.close(); tooltips.hide(); pageMotion.cancel(); }, onLayout: virtualGrids.update });
 window.addEventListener('resize', pageMotion.cancel);
 window.addEventListener("pagehide", () => { feed.dispose(); watcher.dispose(); layoutPopover.destroy(); sourceMenu.destroy(); tooltips.destroy(); titleMotion.destroy(); pageMotion.destroy(); sidebarMotion.destroy(); virtualGrids.destroy(); slidingIndicators.destroy(); accountDialog.destroy({ focus: false }); window.removeEventListener('resize', pageMotion.cancel); }, { once: true });
 
@@ -81,9 +83,15 @@ function clearUnread() {
 
 const feed = createFeedController({ state, getWatcher:() => watcher, render, invoke, saveUpdates });
 const { notify, task, refresh } = feed;
-const fetchDoubanDetail = createDoubanDetailsLoader(work => invoke('lookup_douban_detail', { work }));
+const fetchDoubanDetail = createWorkDetailsLoader((work, { refresh }) => invoke('lookup_douban_detail', { work, refreshRating:refresh }));
+const fetchImdbRating = createWorkDetailsLoader(work => invoke('lookup_imdb_rating', { work }), {
+  cacheable:rating => rating?.score != null,
+});
 function applyState(raw) {
-  if (raw.contentRangeDays !== state.updateRange) fetchDoubanDetail.clear();
+  if (raw.contentRangeDays !== state.updateRange) {
+    fetchDoubanDetail.clear();
+    fetchImdbRating.clear();
+  }
   feed.applyState(raw);
   syncMenuBarCount();
 }
@@ -106,10 +114,11 @@ function render() {
   sourceMenu.close();
   tooltips.hide();
   sidebarMotion.cancel();
-  const top = document.querySelector('.workspace')?.scrollTop || 0;
+  const top = document.querySelector('.workspace-scroll')?.scrollTop || 0;
   renderInto(app, state.route === "feed" ? feedView() : simpleView(state.route));
   const workspace = app.querySelector('.workspace');
-  if (workspace) workspace.scrollTop = top;
+  const scroll = workspace?.querySelector('.workspace-scroll');
+  if (scroll) scroll.scrollTop = top;
   bindEvents();
   slidingIndicators.update();
   workspace?.toggleAttribute('inert', state.searchOpen);
@@ -117,15 +126,17 @@ function render() {
   hydratePosters();
   pageMotion.update(state.route, { loading: state.loading });
   accountDialog.sync();
+  weiboDrawer.sync();
   pickResources.sync();
   postDetail.sync();
   deepSeek.sync();
   titleMotion.update();
 }
 
-const postDetail = createPostDetail({ root:app, hydrate:hydratePosters,
+const postDetail = createPostDetail({ root:app, hydrate:hydratePosters, resolvePosterTint,
   isSaved:post => isFavorite(post, state.favorites),
   fetchDoubanDetail,
+  fetchImdbRating,
   canSearchDouban:() => state.deepSeekStatus === 'bound',
   closeSources:() => sourceMenu.close(true),
   beforeOpen() { sourceMenu.close(); tooltips.hide(); pickResources.close(); } });
@@ -144,8 +155,13 @@ function openResources(id, provider) {
   const post = state.posts.find(item => item.id === id);
   if (post) return pickResources(post, false, provider);
 }
-async function openDownload(url) {
+async function openDownload(url, trigger) {
   if (!url) return;
+  if (trigger?.hasAttribute('data-weibo-source') && /^https:\/\/(?:www\.|m\.)?weibo\.(?:com|cn)\//i.test(url)) {
+    tooltips.hide();
+    weiboDrawer.open({ url, returnFocus:trigger });
+    return;
+  }
   try { await invoke("open_external", { url }); } catch { window.open(url, "_blank", "noopener"); }
 }
 
@@ -164,7 +180,16 @@ function toggleFavorite(id) {
   });
 }
 
+const weiboDrawer = createWeiboDrawer({
+  root:app, invoke, notify,
+  onClose() {
+    if (!state.busy) {
+      void task('connection', () => watcher.engine.checkWeiboLink());
+    }
+  }
+});
 const accountDialog = createAddAccountDialog({ root: app, state, render, task, engine: watcher.engine, notify, resolveAvatar: resolvePosterSource, beforeOpen: tooltips.hide });
+createAboutSettings({ root: app, state, render, invoke, notify, openDownload });
 const deepSeek = createDeepSeekSettings({ root:app, state, render, task, invoke, notify });
 const mainWindow = getCurrentWindow();
 const theme = createTheme({
@@ -205,7 +230,7 @@ function changeNotificationMode(mode) {
   notify('通知设置已更新');
 }
 
-const bindEvents = createAppEvents({ app, state, render, search, task, watcher, notify, refresh, clearUnread, initialize, openDownload, openResources, openDetail, changeTheme:theme.set, changeNotificationMode, toggleFavorite, toggleSidebar: sidebarMotion.toggle, openAddAccount: accountDialog.open, importSubscriptions, importExampleSubscriptions:() => importSubscriptions(true), exportSubscriptions, deepSeek, beforeNavigate() { search.reset(); accountDialog.reset(); pickResources.close(); postDetail.close(); deepSeek.reset(); } });
+const bindEvents = createAppEvents({ app, state, render, search, task, watcher, notify, refresh, clearUnread, initialize, openDownload, openResources, openDetail, changeTheme:theme.set, changeNotificationMode, toggleFavorite, toggleSidebar: sidebarMotion.toggle, openAddAccount: accountDialog.open, openWeiboDrawer:weiboDrawer.open, importSubscriptions, importExampleSubscriptions:() => importSubscriptions(true), exportSubscriptions, deepSeek, beforeNavigate() { weiboDrawer.destroy(); search.reset(); accountDialog.reset(); pickResources.close(); postDetail.close(); deepSeek.reset(); } });
 
 let startupRefreshStarted = false;
 async function initialize() {
@@ -232,8 +257,10 @@ async function initialize() {
   if (startupRefreshStarted || previewWorkUpdates) return;
   startupRefreshStarted = true;
   if (state.accounts.length && state.linkedAccount?.linked) {
-    void refresh(true);
-  } else if (state.linkedAccount?.linked) {
+    await refresh(true);
+    if (state.linkedAccount?.screenName) return;
+  }
+  if (state.linkedAccount?.linked) {
     void task('connection', () => watcher.engine.checkWeiboLink());
   }
 }

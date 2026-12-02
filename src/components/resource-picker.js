@@ -1,5 +1,6 @@
+import { dialogHint, panelMarkup } from './panel-markup.js';
 import { downloadSource } from "../services/works.js";
-import { createPanelDialog, dialogHint } from "../ui/panel-dialog.js";
+import { createPanelDialog } from "../ui/panel-dialog.js";
 import { escapeHtml } from './html.js';
 
 export function resourceOptions(post, originals = false) {
@@ -23,7 +24,8 @@ export function createResourcePicker({ open, doc = document, root = doc.querySel
     if (options.length === 1) return open(options[0].url);
     if (!options.length) return;
     const returnFocus = doc.activeElement?.closest?.('button') || root.querySelector('#searchToggle');
-    panel.open(`<div class="panel-overlay"><div class="ui-mask-layer" aria-hidden="true"></div><div class="ui-centered-dialog ui-panel-dialog" role="dialog" aria-modal="false" aria-labelledby="resourcePickerTitle"><div class="ui-panel-card ui-dialog-content resource-picker"><header class="ui-panel-header"><h2 id="resourcePickerTitle">${originals ? '微博来源' : '下载链接'}</h2></header><p class="resource-title">${escapeHtml(post.title)}</p><div class="resource-options ui-scroll-edge-fades">${options.map((option, index) => `<button type="button" data-option="${index}"><strong>${originals ? '微博' : downloadSource([option.url])} ${index + 1}</strong><span>${escapeHtml(option.labels.join('；'))}</span><small>${escapeHtml(option.url)}</small></button>`).join('')}</div></div>${dialogHint}</div></div>`, { focus:'[data-option="0"]', returnFocus, onDismiss:() => panel.close() });
+    const content = `<div class="ui-panel-card ui-dialog-content resource-picker"><header class="ui-panel-header"><h2 id="resourcePickerTitle">${originals ? '微博来源' : '下载链接'}</h2></header><p class="resource-title">${escapeHtml(post.title)}</p><div class="resource-options ui-scroll-edge-fades">${options.map((option, index) => `<button type="button" data-option="${index}"><strong>${originals ? '微博' : downloadSource([option.url])} ${index + 1}</strong><span>${escapeHtml(option.labels.join('；'))}</span><small>${escapeHtml(option.url)}</small></button>`).join('')}</div></div>${dialogHint}`;
+    panel.open(panelMarkup({ labelledBy:'resourcePickerTitle', content }), { focus:'[data-option="0"]', returnFocus, onDismiss:() => panel.close() });
     panel.element.addEventListener('click', event => {
       const option = event.target.closest('[data-option]');
       if (option) open(options[Number(option.dataset.option)].url);

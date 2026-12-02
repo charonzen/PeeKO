@@ -49,6 +49,38 @@ fn make_preview(original: &Path) -> Option<PathBuf> {
     }
 }
 
+/// Pick a representative color from the upper portion of the cached preview.
+pub fn tint(path: &Path) -> Option<String> {
+    let mut reader = image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(4096);
+    limits.max_image_height = Some(4096);
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    reader.limits(limits);
+    let sample = reader.decode().ok()?.thumbnail(40, 40).into_rgba8();
+    let mut bins = [[0_u32; 4]; 512];
+    for (rgb, y) in sample.enumerate_pixels().map(|(_, y, pixel)| (pixel.0, y)) {
+        let [r, g, b, alpha] = rgb;
+        if alpha < 128 || y * 3 >= sample.height() * 2 {
+            continue;
+        }
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        let weight = 1 + u32::from(max - min) / 36;
+        let index = usize::from(r >> 5) * 64 + usize::from(g >> 5) * 8 + usize::from(b >> 5);
+        let bin = &mut bins[index];
+        bin[0] += weight;
+        for (sum, channel) in bin[1..].iter_mut().zip([r, g, b]) {
+            *sum += weight * u32::from(channel);
+        }
+    }
+    let [weight, r, g, b] = *bins.iter().max_by_key(|bin| bin[0])?;
+    (weight != 0).then(|| format!("#{:02x}{:02x}{:02x}", r / weight, g / weight, b / weight))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,6 +95,7 @@ mod tests {
         fs::write(&original, &data).unwrap();
         let preview = display_path(&original);
         assert_ne!(preview, original);
+        assert_eq!(tint(&preview).as_deref(), Some("#787878"));
         assert_eq!(fs::read(&original).unwrap(), data);
         let metadata = Command::new("/usr/bin/sips")
             .args(["-g", "pixelWidth", "-g", "pixelHeight"])

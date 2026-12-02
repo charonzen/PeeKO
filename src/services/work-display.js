@@ -32,10 +32,10 @@ function titleClues(title) {
   const foreign = parenthesized && originalScript.test(parenthesized[1]) ? parenthesized :
     cleaned.match(/(?:^|\s)([\p{Script=Arabic}][\p{Script=Arabic}\p{M}\p{Zs}،؟.!-]*)$/u)
     || cleaned.match(/\s+(\S*[\p{Script=Hiragana}\p{Script=Katakana}].*)$/u)
-    || cleaned.match(/[\p{Script=Latin}][\p{Script=Latin}\p{M}\d :&'!?.–-]+$/u);
+    || cleaned.match(/[\p{Script=Latin}][\p{Script=Latin}\p{M}\d ,:;&'’‘!?.–—-]+$/u);
   const prefix = foreign && cleaned.slice(0, foreign.index).trim();
   const subtitle = prefix && han.test(prefix) ? (foreign[1] || foreign[0]).trim() : '';
-  const titleName = unwrapped(subtitle ? prefix : cleaned);
+  const titleName = unwrapped(subtitle ? prefix : cleaned).replace(/(?<=\p{Script=Han}),(?=\p{Script=Han})/gu, '，');
   return { title:titleName && workKey(titleName) ? titleName : '', subtitle, year, season };
 }
 

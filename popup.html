@@ -32,29 +32,17 @@
         </div>
         <div class="actions">
           <button id="moreBtn" class="icon-button" type="button" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded="false">
-            <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="6" cy="12" r="1.35" />
-              <circle cx="12" cy="12" r="1.35" />
-              <circle cx="18" cy="12" r="1.35" />
-            </svg>
+            <span class="button-icon extension-icon extension-icon-more" aria-hidden="true"></span>
           </button>
         </div>
       </header>
       <div id="moreMenu" class="more-menu" role="menu" hidden>
         <button id="menuRefreshBtn" type="button" role="menuitem">
-          <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 6v5h-5" />
-            <path d="M4 18v-5h5" />
-            <path d="M18.7 9A7 7 0 0 0 6.5 6.5L4 9" />
-            <path d="M5.3 15A7 7 0 0 0 17.5 17.5L20 15" />
-          </svg>
+          <span class="menu-icon extension-icon extension-icon-refresh" aria-hidden="true"></span>
           <span>刷新</span>
         </button>
         <button id="settingsBtn" type="button" role="menuitem">
-          <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 15.5A3.5 3.5 0 1 0 12 8.5a3.5 3.5 0 0 0 0 7Z" />
-            <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 1 1.5h.1a1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.5.9Z" />
-          </svg>
+          <span class="menu-icon extension-icon extension-icon-settings" aria-hidden="true"></span>
           <span>设置</span>
         </button>
       </div>
@@ -72,9 +60,7 @@
         <section id="settingsView" class="settings-view" hidden>
           <div class="settings-header">
             <button id="backBtn" class="icon-button" type="button" title="返回" aria-label="返回">
-              <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M15 18l-6-6 6-6" />
-              </svg>
+              <span class="button-icon extension-icon extension-icon-chevron-left" aria-hidden="true"></span>
             </button>
             <h2>设置</h2>
           </div>
@@ -106,10 +92,7 @@
             <div class="settings-section-heading">
               <h3>订阅列表</h3>
               <button id="toggleAddAccountBtn" class="section-icon-button" type="button" title="添加微博账号" aria-label="添加微博账号" aria-expanded="false">
-                <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 5v14" />
-                  <path d="M5 12h14" />
-                </svg>
+                <span class="button-icon extension-icon extension-icon-plus" aria-hidden="true"></span>
               </button>
             </div>
             <div id="subscriptionAdd" class="subscription-add" hidden>

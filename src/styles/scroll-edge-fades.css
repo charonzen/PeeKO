@@ -1,4 +1,5 @@
 .ui-scroll-edge-fades { --scroll-edge-fade-size:24px; }
+.workspace-scroll.ui-scroll-edge-fades { --scroll-edge-fade-size:var(--content-header-height); }
 .ui-scroll-edge-fades.has-scroll-before { -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--scroll-edge-fade-size),#000 100%); mask-image:linear-gradient(to bottom,transparent 0,#000 var(--scroll-edge-fade-size),#000 100%); }
 .ui-scroll-edge-fades.has-scroll-after { -webkit-mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - var(--scroll-edge-fade-size)),transparent 100%); mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - var(--scroll-edge-fade-size)),transparent 100%); }
 .ui-scroll-edge-fades.has-scroll-before.has-scroll-after { -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--scroll-edge-fade-size),#000 calc(100% - var(--scroll-edge-fade-size)),transparent 100%); mask-image:linear-gradient(to bottom,transparent 0,#000 var(--scroll-edge-fade-size),#000 calc(100% - var(--scroll-edge-fade-size)),transparent 100%); }

@@ -1,10 +1,16 @@
 import { createAccountAvatar } from '../ui/account-avatar.js';
 import { icon } from "./icons.js";
-import { enterKeyHint } from "./settings-controls.js";
-import { createPanelDialog, dialogHint } from '../ui/panel-dialog.js';
+import { createPanelDialog } from '../ui/panel-dialog.js';
+import { dialogHint, floatingInputForm, panelMarkup } from './panel-markup.js';
 
 export function addAccountDialogView() {
-  return `<div id="addAccountOverlay" class="panel-overlay"><div class="ui-mask-layer" aria-hidden="true"></div><div class="ui-centered-dialog ui-panel-dialog account-input-dialog" role="dialog" aria-modal="false" aria-label="添加账号"><div class="account-avatar-preview" aria-hidden="true"><div class="account-avatar-flip"><span class="account-avatar-face account-avatar-front">${icon('user')}</span><span class="account-avatar-face account-avatar-back"><img alt="" decoding="async" /></span></div></div><form id="addAccountForm" class="floating-input-shell ui-dialog-content" novalidate><input id="accountInput" class="ui-text-input" type="text" autocomplete="off" aria-label="微博主页链接或 UID" placeholder="微博主页链接或 UID" required aria-keyshortcuts="Enter" />${enterKeyHint()}</form><div class="floating-input-feedback">${dialogHint}<p id="addAccountProgress" class="dialog-progress" role="status" hidden></p></div></div></div>`;
+  const avatar = `<div class="account-avatar-preview" aria-hidden="true"><div class="account-avatar-flip">
+    <span class="account-avatar-face account-avatar-front">${icon('user')}</span>
+    <span class="account-avatar-face account-avatar-back"><img alt="" decoding="async" /></span>
+  </div></div>`;
+  const form = floatingInputForm({ formId:'addAccountForm', inputId:'accountInput', label:'微博主页链接或 UID' });
+  const feedback = `<div class="floating-input-feedback">${dialogHint}<p id="addAccountProgress" class="dialog-progress" role="status" hidden></p></div>`;
+  return panelMarkup({ id:'addAccountOverlay', label:'添加账号', dialogClass:'account-input-dialog', content:avatar + form + feedback });
 }
 
 export function createAddAccountDialog({ root, state, render, task, engine, notify, beforeOpen = () => {}, resolveAvatar = async url => url, panel = createPanelDialog({ root }) }) {

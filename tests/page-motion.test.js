@@ -59,13 +59,11 @@ test('设置区块使用 BooMO 的 60ms 间隔和无缩放入场', () => {
   motion.destroy();
 });
 
-test('侧边栏重排可显式重播当前页面入场，普通更新仍不重播', () => {
+test('普通更新不会重播当前页面的入场动画', () => {
   const { motion, calls } = fixture();
   motion.update('feed');
-  motion.update('feed', { force: true });
-  assert.equal(calls.length, 4);
-  assert.ok(calls.slice(0, 2).every(call => call.cancelled));
   motion.update('feed');
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(call => !call.cancelled));
   motion.destroy();
 });

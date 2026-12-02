@@ -62,3 +62,16 @@ test('优先读取标题行与有效话题，正文中的旧年份不作为该�
   assert.equal(localDetails({ title:'1917' }).year, undefined);
   assert.equal(localDetails({ title:'2026', textHtml:'#爱的烙印#（รักนี้ตีตรา）2026' }).subtitle, 'รักนี้ตีตรา');
 });
+
+test('双语标题保留英文名中的逗号和撇号', async () => {
+  const { localDetails } = await import('../src/services/work-display.js');
+  for (const apostrophe of ["'", '’']) {
+    const english = `Trust Me, I${apostrophe}m a Doctor`;
+    const title = `相信我，我是医生 ${english} 2026`;
+    const details = localDetails({ title }, title);
+    assert.equal(details.title, '相信我，我是医生');
+    assert.equal(details.lookupTitle, '相信我，我是医生');
+    assert.equal(details.subtitle, english);
+    assert.equal(details.year, '2026');
+  }
+});

@@ -2,6 +2,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
 const DAY_SECONDS: i64 = 86_400;
+pub(crate) const RATING_CACHE_SECONDS: i64 = 36 * 60 * 60;
 
 pub fn detail_cache_retention(db: &Connection) -> rusqlite::Result<i64> {
     let days = db
@@ -32,6 +33,7 @@ pub fn initialize(db: &Connection) -> Result<(), String> {
         CREATE TABLE IF NOT EXISTS collected_posts(id TEXT PRIMARY KEY, account_uid TEXT NOT NULL, data TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS collected_posts_account ON collected_posts(account_uid);
         CREATE TABLE IF NOT EXISTS favorites(post_id TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS imdb_ratings(work_key TEXT PRIMARY KEY, data TEXT NOT NULL, saved_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS douban_details(work_key TEXT PRIMARY KEY, data TEXT NOT NULL, saved_at INTEGER NOT NULL DEFAULT 0);")
         .map_err(|e| e.to_string())?;
     let has_saved_at = db.query_row(

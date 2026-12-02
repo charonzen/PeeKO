@@ -15,7 +15,8 @@ export function enterMenu(menu, anchor, { align = 'end' } = {}) {
   running.delete(menu);
   menu.removeAttribute('inert');
   const above = menu.getBoundingClientRect().bottom <= anchor.getBoundingClientRect().top;
-  menu.style.transformOrigin = `${above ? 'bottom' : 'top'} ${align === 'end' ? 'right' : 'left'}`;
+  const horizontalOrigin = { start:'left', center:'center', end:'right' }[align] || 'left';
+  menu.style.transformOrigin = `${above ? 'bottom' : 'top'} ${horizontalOrigin}`;
   if (motionEnabled(menu)) {
     const style = motionStyle(menu);
     const animation = menu.animate([collapsed, resting], {

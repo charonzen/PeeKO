@@ -1,3 +1,4 @@
+import { selectFeedPosts } from '../services/feed-selection.js';
 import { motionDuration, motionStyle } from './motion-values.js';
 import { frameLatest } from './frame-latest.js';
 import { renderInto } from './reconcile.js';
@@ -38,7 +39,8 @@ function updateSearchResults() {
 
 async function matchMissingRegions(filters, current) {
   if (!matchRegions || !filters.regions.length) return;
-  const candidates = state.posts.filter(post => (state.route !== 'starred' || isFavorite(post, state.favorites))
+  const source = state.route === 'feed' ? selectFeedPosts(state) : state.posts;
+  const candidates = source.filter(post => (state.route !== 'starred' || isFavorite(post, state.favorites))
     && needsWorkRegion(post, filters));
   if (!candidates.length) return;
   state.searchStatus = '正在核对作品地区…';

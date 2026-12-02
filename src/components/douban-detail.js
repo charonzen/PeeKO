@@ -1,3 +1,5 @@
+import { setDetailLink } from './post-detail-links.js';
+
 const votesFormatter = new Intl.NumberFormat('zh-CN');
 const fadeInDuration = 440;
 const easing = 'cubic-bezier(.4,0,.2,1)';
@@ -8,17 +10,21 @@ export function setDoubanLoading(overlay) {
   slot.setAttribute('aria-busy', 'true');
 }
 
-export function showDoubanStatus(overlay, message) {
+export function showDoubanStatus(overlay, message, shouldAnimate = false) {
   const slot = overlay.querySelector('.post-detail-body-slot');
   const status = slot.querySelector('.post-detail-ai-status');
+  const reduceMotion = overlay.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const previousHeight = shouldAnimate && !reduceMotion ? slot.offsetHeight : null;
   slot.setAttribute('aria-busy', 'false');
   status.textContent = message;
   slot.hidden = false;
+  if (previousHeight !== null && previousHeight !== slot.offsetHeight) {
+    slot.animate?.([{ height:`${previousHeight}px` }, { height:`${slot.offsetHeight}px` }], { duration:fadeInDuration, easing });
+  }
 }
 
-export function updateDoubanDetail(overlay, result, shouldAnimate) {
+export function updateDoubanDetail(overlay, result, shouldAnimate, { showRating = true } = {}) {
   const body = overlay.querySelector('.post-detail-body-slot');
-  const rating = overlay.querySelector('.post-detail-rating');
   const reduced = !shouldAnimate || overlay.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const animate = (element, frames) => {
     if (!reduced) element.animate?.(frames, { duration:fadeInDuration, easing });
@@ -47,22 +53,32 @@ export function updateDoubanDetail(overlay, result, shouldAnimate) {
     }
   }
   if (!result.url) return;
+  setDetailLink(overlay, '豆瓣', result.url);
+  if (showRating) updateDoubanRating(overlay, result.rating, shouldAnimate);
+}
+
+export function updateDoubanRating(overlay, value, shouldAnimate, missingLabel = '豆瓣 暂无评分') {
+  const rating = overlay.querySelector('.post-detail-rating');
   const starsDisplay = rating.querySelector('.post-detail-rating-stars');
   const scoreDisplay = rating.querySelector('.post-detail-rating-score');
   const votesDisplay = rating.querySelector('.post-detail-rating-votes');
-  starsDisplay.hidden = !result.rating;
-  scoreDisplay.textContent = '暂无评分';
+  starsDisplay.hidden = !value;
+  scoreDisplay.textContent = missingLabel;
   votesDisplay.textContent = '';
-  if (result.rating) {
-    const { score, stars, votes } = result.rating;
+  delete rating.dataset.tooltip;
+  if (!value && missingLabel === '豆瓣 暂无评分') {
+    rating.dataset.tooltip = '已匹配豆瓣条目，暂未公布评分';
+  }
+  if (value) {
+    const { score, stars, votes } = value;
     starsDisplay.style.setProperty('--rating-fill', `${20 * stars}%`);
     scoreDisplay.textContent = `豆瓣 ${score.toFixed(1)} / 10`;
-    votesDisplay.textContent = votes ? `${votesFormatter.format(votes)} 人评价` : '';
+    if (votes) {
+      votesDisplay.textContent = `${votesFormatter.format(votes)} 人评价`;
+      rating.dataset.tooltip = votesDisplay.textContent;
+    }
   }
   rating.hidden = false;
-  animate(rating, [{ opacity:0 }, { opacity:1 }]);
-  const source = overlay.querySelector('.post-detail-douban');
-  source.dataset.downloadUrl = result.url;
-  source.setAttribute('aria-label', '在豆瓣查看');
-  source.dataset.tooltip = '在豆瓣查看';
+  const reduced = overlay.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (shouldAnimate && !reduced) rating.animate?.([{ opacity:0 }, { opacity:1 }], { duration:fadeInDuration, easing });
 }

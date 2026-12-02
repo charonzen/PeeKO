@@ -1,7 +1,7 @@
 import { emptyState } from "./empty-state.js";
 import { escapeHtml } from './html.js';
 import { icon } from './icons.js';
-import { actionButton } from './settings-controls.js';
+import { actionButton, settingsProfileLink } from './settings-controls.js';
 
 export function subscriptionsContent(state) {
   if (!state.accounts.length) return emptyState({
@@ -9,7 +9,7 @@ export function subscriptionsContent(state) {
     description:'导入示例列表，或添加你关注的微博账号',
     action:{ id:'importExampleSubscriptions', label:'导入示例订阅', primary:true },
   });
-  const accounts = state.accounts.map(account => `<div id="subscription-${escapeHtml(account.uid)}" class="settings-row account-row"><div class="account-identity"><div class="account-avatar" aria-hidden="true">${escapeHtml((account.screenName || account.uid).slice(0, 1))}${account.avatar ? `<img class="poster-image" data-poster-url="${escapeHtml(account.avatar)}" alt="" decoding="async" />` : ''}</div><div class="account-details settings-row-copy"><strong>${escapeHtml(account.screenName || `微博用户 ${account.uid}`)}</strong><p><button class="profile-link" data-open-profile="https://weibo.com/u/${escapeHtml(account.uid)}" type="button">weibo.com/u/${escapeHtml(account.uid)}</button></p></div></div><button class="icon-button toolbar-circle account-remove" data-remove-account="${escapeHtml(account.uid)}" type="button" data-tooltip="删除 ${escapeHtml(account.screenName || account.uid)}" aria-label="删除 ${escapeHtml(account.screenName || account.uid)}">${icon('trash')}</button></div>`).join('');
+  const accounts = state.accounts.map(account => `<div id="subscription-${escapeHtml(account.uid)}" class="settings-row account-row"><div class="account-identity"><div class="account-avatar" aria-hidden="true">${escapeHtml((account.screenName || account.uid).slice(0, 1))}${account.avatar ? `<img class="poster-image" data-poster-url="${escapeHtml(account.avatar)}" alt="" decoding="async" />` : ''}</div><div class="account-details settings-row-copy"><strong>${escapeHtml(account.screenName || `微博用户 ${account.uid}`)}</strong><p>${settingsProfileLink({ text:`weibo.com/u/${account.uid}`, url:`https://weibo.com/u/${account.uid}` })}</p></div></div><button class="icon-button toolbar-circle account-remove" data-remove-account="${escapeHtml(account.uid)}" type="button" data-tooltip="删除 ${escapeHtml(account.screenName || account.uid)}" aria-label="删除 ${escapeHtml(account.screenName || account.uid)}">${icon('trash')}</button></div>`).join('');
   const login = !state.posts.length && !state.linkedAccount?.linked
     ? `<div class="subscription-login"><p>登录微博后即可同步订阅内容</p>${actionButton({ id:'loginWeiboButton', label:'登录微博', primary:true })}</div>`
     : '';

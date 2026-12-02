@@ -12,11 +12,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png"] }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png", "unstable"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
-tokio = { version = "1", features = ["sync", "time"] }
+tokio = { version = "1", features = ["process", "sync", "time"] }
 tauri-plugin-notification = "2"
 tauri-plugin-dialog = "2"
 
@@ -24,4 +24,8 @@ tauri-plugin-dialog = "2"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSWindow", "NSButton", "NSView"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json"] }
 regex = "1"
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+quircs = "0.10.3"
+
 tempfile = "3"

@@ -1,14 +1,17 @@
-export function createDoubanDetailsLoader(lookup, { now = Date.now } = {}) {
+export function createWorkDetailsLoader(lookup, {
+  now = Date.now,
+  cacheable = result => Boolean(result?.details?.synopsis),
+} = {}) {
   const entries = new Map();
-  const load = work => {
+  const load = (work, { refresh = false } = {}) => {
     const title = work.title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
     const key = JSON.stringify([title, work.year, work.season]);
     const existing = entries.get(key);
-    if (existing && (!existing.cached || existing.expiresAt > now())) return existing;
+    if (!refresh && existing && (!existing.cached || existing.expiresAt > now())) return existing;
 
-    const pending = Promise.resolve().then(() => lookup(work)).then(result => {
+    const pending = Promise.resolve().then(() => lookup(work, { refresh })).then(result => {
       if (entries.get(key) === pending) {
-        if (result?.details?.synopsis && result.expiresAt > now()) {
+        if (cacheable(result) && result.expiresAt > now()) {
           entries.set(key, { ...result, cached:true });
         } else entries.delete(key);
       }

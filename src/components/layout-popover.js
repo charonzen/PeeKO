@@ -1,7 +1,7 @@
-import { enterMenu, exitMenu } from '../ui/menu-motion.js';
-import { anchoredPosition, anchoredSpacing } from '../ui/anchored-position.js';
+import { exitMenu } from '../ui/menu-motion.js';
+import { showAnchoredMenu } from '../ui/anchored-menu.js';
 import { createSlidingIndicators } from '../ui/sliding-indicators.js';
-import { icon } from './icons.js';
+import { iconButton } from './icon-button.js';
 import { segmentedControl } from './settings-controls.js';
 
 const storageKey = 'peeko.posterLayout';
@@ -10,7 +10,8 @@ const labels = { small:'小', medium:'中', large:'大' };
 const panelId = 'layoutPopover';
 
 export function layoutButton() {
-  return `<button id="layoutToggle" class="icon-button toolbar-circle" type="button" aria-label="调整布局" aria-haspopup="dialog" aria-controls="${panelId}" aria-expanded="false" data-tooltip="调整布局">${icon('layout-grid')}</button>`;
+  return iconButton({ id:'layoutToggle', label:'调整布局', glyph:'layout-grid',
+    attributes:{ 'aria-haspopup':'dialog', 'aria-controls':panelId, 'aria-expanded':'false' } });
 }
 
 export function createLayoutPopover({ root, storage, onSizeChange = () => {}, onTagsChange = () => {}, beforeOpen = () => {} }) {
@@ -70,13 +71,8 @@ export function createLayoutPopover({ root, storage, onSizeChange = () => {}, on
     anchor = button;
     button.setAttribute('aria-expanded', 'true');
     button.setAttribute('data-tooltip-suppressed', '');
-    doc.body.append(panel);
-    const spacing = anchoredSpacing(view.getComputedStyle?.(panel));
-    const { left, top } = anchoredPosition(button.getBoundingClientRect(), panel, view, spacing, { preferAbove:false, align:'start' });
-    panel.style.left = `${left}px`;
-    panel.style.top = `${top}px`;
+    showAnchoredMenu(panel, button, { align:'start' });
     indicator.update();
-    enterMenu(panel, button, { align:'start' });
     panel.querySelector('.is-active').focus({ preventScroll:true });
   }
 

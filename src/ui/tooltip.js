@@ -33,7 +33,7 @@ export function createTooltip({document=globalThis.document,window=globalThis.wi
     const text=textFor(anchor);
     if(label.textContent!==text)label.textContent=text;
     const key=anchor.dataset.tooltipShortcut?.trim()||"";if(shortcut.textContent!==key)shortcut.textContent=key;if(shortcut.hidden!==!key)shortcut.hidden=!key;
-    const { left, top } = anchoredPosition(rect, tooltip, window, spacing);
+    const { left, top } = anchoredPosition(rect, tooltip, window, spacing, { side:anchor.dataset.tooltipSide });
     tooltip.style.left=`${left}px`;tooltip.style.top=`${top}px`;
     return true;
   }

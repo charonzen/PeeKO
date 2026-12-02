@@ -42,3 +42,26 @@ test('刷新文案滚动替换，同一进度不重播，结束恢复标题和�
   motion.destroy();
   assert.equal(root.querySelector('.title-line-previous'), null);
 });
+
+test('切换发现筛选时，胶囊宽度按目标昵称和数量过渡', () => {
+  const { document, window } = parseHTML('<div id="app"></div>');
+  const root = document.querySelector('#app');
+  const calls = [];
+  window.HTMLElement.prototype.animate = function(frames) {
+    calls.push({ element:this, frames });
+    return { cancel() {}, finished:new Promise(() => {}) };
+  };
+  const post = { id:'a', title:'示例', accountUid:'12345' };
+  const state = { route:'feed', sidebarOpen:true, query:'', posts:[post], favorites:new Set(),
+    accounts:[{ uid:'12345', screenName:'很长的订阅账号名称' }] };
+  const views = createViews(state);
+  const motion = createTitleMotion(root, { reducedMotion:() => false });
+  const render = () => { renderInto(root, views.feedView()); motion.update(); };
+  render();
+  const capsule = root.querySelector('.window-title');
+  capsule.getBoundingClientRect = () => ({ width:capsule.querySelector('strong').textContent === '发现' ? 80 : 182 });
+  state.feedFilter = '12345';
+  render();
+  assert.deepEqual(calls.find(call => call.element === capsule).frames, [{ width:'80px' }, { width:'182px' }]);
+  motion.destroy();
+});

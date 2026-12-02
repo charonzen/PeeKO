@@ -79,7 +79,7 @@ export function createDesktopWatcher({ call = invoke, onChange = () => {}, onAut
       wakeTimer = null;
     } },
   };
-  const engine = createWeiboEngine({ chrome, fetch: nativeFetch, fetchStrategy, onProgress, preserveDistinctPosts: true });
+  const engine = createWeiboEngine({ chrome, fetch: nativeFetch, fetchStrategy, signedInProfile:() => call("weibo_signed_in_profile"), decodeCommentImage:url => call("scan_comment_qr", { url }), onProgress, preserveDistinctPosts: true });
   return {
     engine,
     get nextRefreshAt() { return nextDue || null; },

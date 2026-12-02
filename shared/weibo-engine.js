@@ -1,4 +1,4 @@
-export function createWeiboEngine({ chrome, fetch, fetchStrategy = "mobile", onProgress = () => {}, preserveDistinctPosts = false }) {
+export function createWeiboEngine({ chrome, fetch, fetchStrategy = "mobile", signedInProfile, decodeCommentImage, onProgress = () => {}, preserveDistinctPosts = false }) {
 const REFRESH_ALARM = "weibo-watcher-refresh";
 const DEFAULT_REFRESH_INTERVAL_HOURS = 6;
 const REFRESH_INTERVAL_OPTIONS = new Set([3, 6, 12, 24]);
@@ -16,7 +16,8 @@ const MID_AGE_ENRICHMENT_RETRY_MS = 24 * 60 * 60 * 1000;
 const OLD_POST_ENRICHMENT_RETRY_MS = 7 * DAY_MS;
 const POST_ENRICHMENT_CONCURRENCY = 4;
 const ACCOUNT_REFRESH_CONCURRENCY = 2;
-const POST_ENRICHMENT_VERSION = 8;
+const POST_ENRICHMENT_VERSION = decodeCommentImage ? 12 : 8;
+const COMMENT_QR_IMAGE_LIMIT = 6;
 const POST_COLLECTION_VERSION = 3;
 const DEDUPE_TITLE_LENGTH = 4;
 const BRACKET_TITLE_ACCOUNT_UID = "7316388300";
@@ -302,11 +303,42 @@ async function checkWeiboLink() {
   return await checkWeiboLinkState();
 }
 
+async function readSignedInWeiboProfile() {
+  try {
+    const identity = await signedInProfile?.();
+    if (identity?.uid) {
+      if (identity.screenName) return identity;
+      const profile = await resolveAccountFromProfileApi(identity.uid);
+      return { uid:identity.uid, screenName:profile.screenName };
+    }
+  } catch (_error) { /* Fall back to the session configuration endpoint. */ }
+  try {
+    const config = await fetchWeiboAjaxJsonInTab("https://weibo.com/ajax/config/get_config", "");
+    const user = config?.data?.user;
+    const uid = String(user?.idstr || user?.id || config?.data?.uid || config?.data?.user_id || "");
+    if (/^\d+$/.test(uid)) {
+      if (user?.screen_name) return { uid, screenName:user.screen_name };
+      const profile = await resolveAccountFromProfileApi(uid);
+      return { uid, screenName:profile.screenName };
+    }
+  } catch (_error) { /* The mobile session may still expose the signed-in UID. */ }
+  try {
+    const config = await fetchJson("https://m.weibo.cn/api/config", { signal:AbortSignal.timeout(4500) });
+    const uid = String(config?.data?.uid || "");
+    if (/^\d+$/.test(uid)) {
+      const profile = await resolveAccountFromProfileApi(uid);
+      return { uid, screenName:profile.screenName };
+    }
+  } catch (_error) { /* A profile hiccup does not invalidate the login session. */ }
+  return null;
+}
+
 async function checkWeiboLinkState() {
   const state = await getState();
   const loginCookie = await getWeiboCookieValue("SUB");
   const xsrfToken = await getWeiboCookieValue("XSRF-TOKEN");
   const previousAccount = state.linkedWeiboAccount || {};
+  const profile = loginCookie && fetchStrategy === "web" ? readSignedInWeiboProfile() : null;
   let account = {
     linked: Boolean(loginCookie),
     uid: previousAccount.uid || "",
@@ -337,6 +369,11 @@ async function checkWeiboLinkState() {
     }
   }
 
+  const identity = await profile;
+  if (identity) {
+    account.screenName = identity.screenName || (identity.uid === account.uid ? account.screenName : "");
+    account.uid = identity.uid;
+  }
   const nextState = {
     ...state,
     linkedWeiboAccount: account
@@ -1641,24 +1678,66 @@ async function addDownloadLinksFromPages(links, downloadLinks) {
   }
 }
 
+function commentImageUrls(comment) {
+  const pictures = [
+    ...(Array.isArray(comment.pics) ? comment.pics : []),
+    ...Object.values(comment.pic_infos || {}),
+    comment.pic,
+  ];
+  const urls = pictures.map(pic => firstImageUrl([
+    pic?.largest, pic?.large, pic?.original, pic?.pic_big, pic?.bmiddle, pic,
+  ]));
+  urls.push(firstImageUrl([comment.pic_url, comment.pic_big]));
+  if (!urls.some(Boolean)) {
+    for (const id of [comment.pic?.pic_id, comment.pic?.pid, comment.pic_id, ...(Array.isArray(comment.pic_ids) ? comment.pic_ids : [])]) {
+      if (/^[a-z0-9]{16,}$/i.test(id || "")) urls.push(`https://wx1.sinaimg.cn/large/${id}.jpg`);
+    }
+  }
+  return urls.filter(Boolean);
+}
+
 async function fetchSelfCommentLinks(mblog) {
-  const authorUid = String(mblog.user?.id || mblog.user?.idstr || mblog.user?.uid || "");
-  const id = String(mblog.id || "");
-  const mid = String(mblog.mid || mblog.id || "");
+  const authorUid = String(mblog.user?.idstr || mblog.user?.id || mblog.user?.uid || "");
+  const id = String(mblog.idstr || mblog.id || "");
+  const mid = String(mblog.mid || id);
   if (!authorUid || !id) return [];
 
-  const comments = await fetchCommentCandidates(id, mid, authorUid);
   const links = new Set();
+  const images = new Set();
+  function collect(comments) {
+    for (const comment of comments) {
+      const uid = String(comment.user?.idstr || comment.user?.id || comment.user?.uid || "");
+      if (uid !== authorUid) continue;
 
-  for (const comment of comments) {
-    const commentUid = String(comment.user?.id || comment.user?.idstr || comment.user?.uid || "");
-    if (commentUid !== authorUid) continue;
-
-    extractQuarkLinks(comment.text || comment.text_raw || "").forEach((link) => links.add(link));
-    extractWebLinks(comment).forEach((link) => links.add(link));
+      extractQuarkLinks(comment.text || comment.text_raw || "").forEach(link => links.add(link));
+      extractWebLinks(comment).forEach(link => links.add(link));
+      if (!decodeCommentImage) continue;
+      for (const url of commentImageUrls(comment)) {
+        if (images.size >= COMMENT_QR_IMAGE_LIMIT) break;
+        images.add(url);
+      }
+    }
   }
-
-  return [...links];
+  collect(await fetchCommentCandidates(id, mid, authorUid));
+  // The desktop API sometimes omits the image fields present on the mobile version.
+  if (decodeCommentImage && fetchStrategy === "web" && !images.size
+    && ![...links].some(isDownloadLink) && Number(mblog.comments_count) !== 0) {
+    collect(await fetchMobileHotflowCommentCandidates(id, mid, authorUid, 1));
+  }
+  const decoded = await mapWithConcurrency([...images], 2, async url => {
+    try { return await decodeCommentImage(url); }
+    catch (_error) { return []; }
+  });
+  const shortLinks = new Set();
+  for (const payload of decoded.flat()) {
+    for (const url of extractWebLinks({ text:payload })) {
+      if (isDownloadLink(url)) links.add(url);
+      else if (new URL(url).hostname === "t.cn") shortLinks.add(url);
+    }
+  }
+  const resolved = new Set();
+  await addDownloadLinksFromPages(shortLinks, resolved);
+  return [...new Set([...links, ...resolved])];
 }
 
 async function fetchCommentCandidates(id, mid, authorUid) {
@@ -1773,11 +1852,11 @@ function hasUnloadedCommentReplies(comment) {
   return totalReplies > loadedReplies;
 }
 
-async function fetchMobileHotflowCommentCandidates(id, mid, authorUid) {
+async function fetchMobileHotflowCommentCandidates(id, mid, authorUid, pageLimit = COMMENT_PAGE_LIMIT) {
   const comments = [];
   let maxId = "";
 
-  for (let page = 0; page < COMMENT_PAGE_LIMIT; page += 1) {
+  for (let page = 0; page < pageLimit; page += 1) {
     const params = new URLSearchParams({
       id,
       mid,

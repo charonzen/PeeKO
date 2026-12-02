@@ -6,7 +6,7 @@ import { visibleCoverTagCount } from '../src/ui/cover-tags.js';
 import { createViews } from '../src/components/views.js';
 
 function fixture(mode = 'feed') {
-  const { document, window } = parseHTML(`<div id="app"><main class="workspace"><section id="testGrid" class="poster-grid" data-virtual-grid="${mode}"></section></main></div>`);
+  const { document, window } = parseHTML(`<div id="app"><main class="workspace-scroll"><section id="testGrid" class="poster-grid" data-virtual-grid="${mode}"></section></main></div>`);
   const root = document.querySelector('#app'), scroller = root.querySelector('main'), grid = root.querySelector('section');
   if (mode === 'search') scroller.className = 'search-results';
   const reads = new Set();
@@ -30,7 +30,10 @@ test('1000 张卡片初次只创建可视区域和缓冲行，不读取屏幕外
   controller.update();
   assert.equal(grid.querySelectorAll('.poster-card').length, 20);
   assert.ok([...reads].every(index => index < 20));
-  assert.ok(grid.querySelector('#testGridBottom'));
+  const placeholder = grid.querySelector('#testGridBottom .virtual-placeholders span');
+  assert.ok(placeholder);
+  assert.equal(placeholder.closest('[aria-hidden]').getAttribute('aria-hidden'), 'true');
+  assert.equal(grid.querySelectorAll('img').length, 20);
   controller.update();
   assert.equal(hydrated(), 1);
   controller.destroy();
@@ -41,7 +44,14 @@ test('滚动补入下一段、保留重叠卡片和已加载图片，末尾完�
   controller.update();
   const card = grid.querySelector('[data-post-id="10"]'), image = card.querySelector('img');
   image.src = 'asset://loaded'; image.dataset.loaded = 'true'; image.classList.add('is-loaded');
+  const insertBefore = grid.insertBefore;
+  const movedCards = [];
+  grid.insertBefore = function(node, before) {
+    if (node.parentNode === this && node.matches?.('.poster-card')) movedCards.push(node);
+    return insertBefore.call(this, node, before);
+  };
   scroller.scrollTop = 684; controller.update();
+  assert.deepEqual(movedCards, []);
   assert.equal(grid.querySelector('[data-post-id="10"]'), card);
   assert.equal(card.querySelector('img'), image);
   assert.equal(image.src, 'asset://loaded');

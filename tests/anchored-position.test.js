@@ -23,3 +23,14 @@ test('菜单靠近底部向上翻转，空间不足时可用高度限制滚动�
     left:16, top:8, availableHeight:424
   });
 });
+
+test('侧向提示与按钮垂直居中，留在抽屉标题栏内', () => {
+  const position = anchoredPosition(
+    { left:900, top:12, right:936, bottom:48, width:36, height:36 },
+    { offsetWidth:76, offsetHeight:32 },
+    { innerWidth:960, innerHeight:720 },
+    { gap:8, insetInline:16, insetBlock:8 },
+    { side:'left' }
+  );
+  assert.deepEqual(position, { left:816, top:14 });
+});

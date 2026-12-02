@@ -5,8 +5,12 @@ export function createPosterLoader({ resolveSource, Observer = globalThis.Inters
   const pending = new Set();
   const source = url => {
     if (!cache.has(url)) {
-      const request = Promise.resolve().then(() => resolveSource(url)).catch(() => { cache.delete(url); return url; });
-      cache.set(url, request);
+      const entry = {};
+      entry.request = Promise.resolve().then(() => resolveSource(url)).catch(() => {
+        if (cache.get(url) === entry) cache.delete(url);
+        return url;
+      });
+      cache.set(url, entry);
       if (cache.size > 512) cache.delete(cache.keys().next().value);
     }
     return cache.get(url);
@@ -16,12 +20,22 @@ export function createPosterLoader({ resolveSource, Observer = globalThis.Inters
     if (!url || image.dataset.loaded) return;
     image.decoding = 'async';
     image.dataset.loaded = 'true';
-    const reveal = () => image.classList.add('is-loaded');
-    image.addEventListener('load', reveal, { once: true });
-    const src = await source(url);
+    const entry = source(url);
+    const src = await entry.request;
+    const isCurrent = () => image.isConnected && image.dataset.posterUrl === url && image.getAttribute('src') === src;
     if (image.dataset.posterUrl !== url || !image.isConnected) return;
+    const reveal = () => {
+      if (!isCurrent()) return;
+      image.classList.toggle('is-loaded-without-fade', entry.revealedSrc === src);
+      image.classList.add('is-loaded');
+      entry.revealedSrc = src;
+    };
+    image.addEventListener('load', reveal, { once:true });
     image.src = src;
-    if (image.complete && image.naturalWidth) reveal();
+    if (image.complete && image.naturalWidth) {
+      image.removeEventListener('load', reveal);
+      reveal();
+    }
   }
   const observer = Observer ? new Observer(entries => {
     for (const entry of entries) if (entry.isIntersecting) {

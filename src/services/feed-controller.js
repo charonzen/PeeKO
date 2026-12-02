@@ -2,6 +2,7 @@ import { summarizeRefresh, refreshSummaryText } from './refresh-summary.js';
 import { toDisplayPosts } from './watcher.js';
 import { collectWorkUpdates, countUnreadWorks } from './work-updates.js';
 import { isFavorite } from './works.js';
+import { selectedFeedFilter } from './feed-selection.js';
 
 export function createFeedController({ state, getWatcher, render, invoke, saveUpdates }) {
   let titleNoticeTimer;
@@ -12,6 +13,7 @@ export function createFeedController({ state, getWatcher, render, invoke, saveUp
     }
     state.lastRefreshAt = raw.lastRefreshAt || null;
     state.accounts = raw.accounts || [];
+    state.feedFilter = selectedFeedFilter(state);
     state.posts = posts;
     state.linkedAccount = raw.linkedWeiboAccount;
     state.updateRange = raw.contentRangeDays;
@@ -48,7 +50,6 @@ export function createFeedController({ state, getWatcher, render, invoke, saveUp
       // The watcher already publishes the saved snapshot before refresh resolves.
 
       const changes = summarizeRefresh(before, state.posts);
-      const summary = refreshSummaryText(changes);
       if (scheduled && state.notificationMode !== 'off' && (changes.added || changes.updated)) {
         const favoritesOnly = state.notificationMode === 'favorites';
         const posts = favoritesOnly ? state.posts.filter(post => isFavorite(post, state.favorites)) : state.posts;
@@ -62,12 +63,10 @@ export function createFeedController({ state, getWatcher, render, invoke, saveUp
         }
       }
       const failed = result.diagnostics?.filter(item => item.error || (item.mblogs === 0 && item.tried?.some(attempt => attempt.error || /ok=-100/.test(attempt.response || "")))) || [];
-      if (failed.length) {
-        notify(`${failed.length} 个账号刷新失败`, true);
-      } else {
-        getWatcher().markRefreshed();
-        notify(summary);
-      }
+      if (!failed.length) getWatcher().markRefreshed();
+      notify(refreshSummaryText(changes, {
+        unread:countUnreadWorks(state.posts, state.workUpdates), failed:failed.length,
+      }), failed.length > 0);
     });
   }
   return { applyState, notify, task, refresh, dispose() { clearTimeout(titleNoticeTimer); } };
