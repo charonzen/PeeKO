@@ -105,6 +105,9 @@ test('语言选择持久化，设置和更新记录随界面语言切换', async
     assert.equal(app.querySelector('#languageLabel').textContent, 'Language');
     app.querySelector('#openAppChangelog').dispatchEvent(new window.Event('click', { bubbles:true }));
     assert.equal(panel.element.querySelector('#changelogTitle').textContent, 'What’s New');
+    assert.deepEqual([...panel.element.querySelectorAll('.changelog-entries h3')].map(node => node.textContent), ['0.9.2', '0.9.1', '0.9.0', '0.5.0']);
+    assert.deepEqual([...panel.element.querySelectorAll('.changelog-entries time')].map(node => node.getAttribute('datetime')), ['2026-12-09', '2026-12-09', '2026-12-08', '2026-11-28']);
+    assert.match(panel.element.querySelector('.changelog-entries').textContent, /Improved Weibo short-link resolution/);
     assert.equal(state.changelogUnread, false);
     state.language = setLanguage('zh-Hant', storage);
     render();
@@ -188,4 +191,55 @@ test('首次同步后才邀请开启通知，拒绝和打开系统设置后可�
   skipped.skip();
   assert.equal(values.get('peeko.notificationMode'), 'off');
   assert.equal(values.get('peeko.notificationOnboarding'), 'done');
+});
+
+test('发现新版本后在应用内显示下载进度，完成后才允许安装并重启', async () => {
+  const { createAboutSettings } = await import('../src/components/about-settings.js');
+  const { app, document, window, state, render } = fixture();
+  const events = [];
+  let completeDownload;
+  const update = {
+    version:'0.9.3',
+    body:'<script>不执行</script> 更新内容',
+    download(onEvent) {
+      events.push('download');
+      onEvent({ event:'Started', data:{ contentLength:100 } });
+      onEvent({ event:'Progress', data:{ chunkLength:35 } });
+      return new Promise(resolve => { completeDownload = resolve; });
+    },
+    async install() { events.push('install'); },
+  };
+  const panel = {
+    element:null,
+    open(html) {
+      const template = document.createElement('template');
+      template.innerHTML = html;
+      this.element = template.content.firstElementChild;
+      app.querySelector('#panelLayer').append(this.element);
+    },
+    close() { this.element.remove(); this.element = null; },
+  };
+  createAboutSettings({
+    root:app, state, render, panel,
+    storage:{ getItem() { return null; } },
+    checkUpdate:async () => update,
+    relaunch:async () => { events.push('relaunch'); },
+    openDownload() { assert.fail('更新流程不应打开网页'); },
+  });
+  const click = id => app.querySelector(id).dispatchEvent(new window.Event('click', { bubbles:true }));
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  click('#checkAppUpdate');
+  await flush();
+  assert.match(panel.element.querySelector('#appUpdateTitle').textContent, /0.9.3/);
+  assert.equal(panel.element.querySelector('script'), null);
+  click('#appUpdateAction');
+  assert.deepEqual(events, ['download']);
+  assert.equal(panel.element.querySelector('#appUpdatePercent').textContent, '35%');
+  assert.equal(panel.element.querySelector('#appUpdateAction').disabled, true);
+  completeDownload();
+  await flush();
+  assert.equal(panel.element.querySelector('#appUpdateAction').textContent, '重启并更新');
+  click('#appUpdateAction');
+  await flush();
+  assert.deepEqual(events, ['download', 'install', 'relaunch']);
 });

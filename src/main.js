@@ -117,7 +117,7 @@ function updateFirstSyncCopy() {
 
 const watcher = createDesktopWatcher({
   onChange: applyState,
-  onAutomaticRefresh: () => previewWorkUpdates || state.busy || state.loading ? false : refresh(true, true),
+  onAutomaticRefresh: () => previewWorkUpdates || state.busy || state.loading || state.installingAppUpdate ? false : refresh(true, true),
   onProgress(progress) {
     if (state.busy === "add") {
       state.progress = formatCollectionProgress(progress);

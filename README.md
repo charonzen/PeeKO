@@ -43,3 +43,13 @@ npm run desktop:dev
 | `npm run desktop:build -- --bundles dmg` | 构建拖拽安装 DMG |
 
 构建产物位于 `src-tauri/target/release/bundle/`。更多代码结构说明见 [前端结构文档](docs/frontend-structure.md)。
+
+### 发布应用内更新
+
+使用项目原有的 Tauri 更新签名私钥。私钥应保存在仓库之外，已经安装的客户端使用配置里的公钥验证后续更新。
+
+```bash
+TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/peeko.key" npm run desktop:release
+```
+
+如私钥设置了密码，通过 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 传入。发布时，将 `PeeKO.app.tar.gz`、对应的 `.sig`、生成的 `latest.json` 和 DMG 一并上传到同一版本的 GitHub Release。旧版客户端先通过 DMG 安装一次支持应用内更新的版本。macOS 的应用签名与公证独立于更新包签名。

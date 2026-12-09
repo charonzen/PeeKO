@@ -159,6 +159,7 @@
   font-size:var(--type-body-size); line-height:var(--type-body-line);
 }
 .changelog-release-header { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:12px; }
+.changelog-entries article + article { margin-top:32px; }
 .changelog-release-header h3 { margin:0; font-size:inherit; font-weight:var(--font-weight-bold); }
 .changelog-release-header time {
   flex:none; color:var(--text-secondary);
@@ -179,3 +180,14 @@
 .notification-onboarding p { margin:4px 0 0; color:var(--text-secondary); font-size:var(--type-small-size); }
 
 .settings-dialog-description { margin:0; color:var(--text-secondary); }
+
+.app-update-card { display:flex; flex-direction:column; max-height:calc(100dvh - 144px); }
+.app-update-notes {
+  min-height:0; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere;
+  color:var(--text-primary); font-size:var(--type-body-size); line-height:var(--type-body-line);
+}
+.app-update-controls { display:grid; gap:12px; }
+.app-update-controls footer { justify-content:flex-end; }
+.app-update-progress { display:flex; align-items:center; gap:8px; color:var(--text-secondary); font-size:var(--type-small-size); }
+.app-update-progress progress { flex:1; width:100%; accent-color:var(--text-secondary); }
+.app-update-progress span { font-variant-numeric:tabular-nums; }

@@ -1,6 +1,6 @@
-use std::{path::Path, time::Duration};
+use std::time::Duration;
 
-const TAGS_ENDPOINT: &str = "repos/charonzen/PeeKO/tags?per_page=100";
+const LATEST_RELEASE: &str = "https://api.github.com/repos/charonzen/PeeKO/releases/latest";
 
 fn stable_version(tag: &str) -> Option<[u64; 3]> {
     let version = tag.strip_prefix('v').unwrap_or(tag);
@@ -16,48 +16,35 @@ fn stable_version(tag: &str) -> Option<[u64; 3]> {
     parts.next().is_none().then_some(numbers)
 }
 
+#[derive(serde::Deserialize)]
+struct GithubRelease {
+    tag_name: String,
+}
+
+// Older releases only have a DMG. When the updater manifest is missing,
+// distinguish that case from an unavailable update on a later release.
 #[tauri::command]
-pub async fn check_app_update() -> Result<Option<String>, String> {
-    let gh = [
-        "/opt/homebrew/bin/gh",
-        "/usr/local/bin/gh",
-        "/opt/local/bin/gh",
-    ]
-    .into_iter()
-    .find(|path| Path::new(path).is_file())
-    .unwrap_or("gh");
-    let output = tokio::time::timeout(
-        Duration::from_secs(12),
-        tokio::process::Command::new(gh)
-            .args([
-                "api",
-                "--hostname",
-                "github.com",
-                "--paginate",
-                TAGS_ENDPOINT,
-                "--jq",
-                ".[].name",
-            ])
-            .env("GH_PROMPT_DISABLED", "1")
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await
-    .map_err(|_| "检查更新超时，请稍后重试")?
-    .map_err(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            "请先安装 GitHub CLI 并登录"
-        } else {
-            "无法启动 GitHub CLI"
-        }
-    })?;
-    if !output.status.success() {
-        return Err("无法读取 GitHub 版本，请检查网络和 GitHub CLI 的仓库访问权限".into());
+pub async fn is_current_github_release() -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let latest = reqwest::Client::builder()
+            .user_agent(concat!("PeeKO/", env!("CARGO_PKG_VERSION")))
+            .timeout(Duration::from_secs(8))
+            .build()
+            .map_err(|error| error.to_string())?
+            .get(LATEST_RELEASE)
+            .send()
+            .await
+            .map_err(|error| error.to_string())?
+            .error_for_status()
+            .map_err(|error| error.to_string())?
+            .json::<GithubRelease>()
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(stable_version(&latest.tag_name)
+            .zip(stable_version(env!("CARGO_PKG_VERSION")))
+            .is_some_and(|(latest, current)| latest <= current))
     }
-    let current = stable_version(env!("CARGO_PKG_VERSION")).ok_or("无法识别当前版本")?;
-    let tags = String::from_utf8_lossy(&output.stdout);
-    let latest = tags.lines().filter_map(stable_version).max();
-    Ok(latest
-        .filter(|version| *version > current)
-        .map(|[major, minor, patch]| format!("{major}.{minor}.{patch}")))
+    #[cfg(not(target_os = "macos"))]
+    Ok(false)
 }

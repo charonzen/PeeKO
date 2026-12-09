@@ -1,6 +1,6 @@
 {
   "name": "peeko",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,10 +10,13 @@
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
-    "perf": "node scripts/check-render-performance.mjs"
+    "perf": "node scripts/check-render-performance.mjs",
+    "desktop:release": "tauri build --bundles app,dmg --config '{\"bundle\":{\"createUpdaterArtifacts\":true}}' && node scripts/prepare-update-manifest.mjs src-tauri/target/release/bundle/macos/PeeKO.app.tar.gz"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.0.0"
+    "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",

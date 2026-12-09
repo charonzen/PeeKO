@@ -36,7 +36,7 @@ export function createViews(state, { virtual = false } = {}) {
       } else if (!state.posts.length && !ready) {
         empty = emptyState({
           title:t(checking ? '正在验证微博连接…' : '登录微博，查看订阅更新'),
-          description:t(state.accounts.length ? '你的订阅已保存，连接微博后会同步内容' : '登录后，PeeKO 会同步你订阅账号发布的影视资源'),
+          description:t(state.accounts.length ? '你的订阅已保存，连接微博后会同步内容' : '登录后，在 PeeKO 添加想追踪的微博账号，即可查看这些账号发布的影视资源。'),
           loading:checking,
           action:checking ? undefined : { id:'loginWeiboButton', label:t(state.linkedAccount?.checkedAt ? '继续登录' : '登录微博'), primary:true },
         });

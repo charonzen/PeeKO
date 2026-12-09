@@ -331,6 +331,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let database = open_database(app.handle())?;
             app.manage(AppState {
@@ -368,7 +370,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             window_chrome::window_controls_right,
-            app_updates::check_app_update,
+            app_updates::is_current_github_release,
 
 
             list_posts,

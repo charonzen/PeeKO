@@ -154,6 +154,7 @@ test('虚拟视图不生成完整卡片模板，仍展示总数并正确生成�
   assert.doesNotMatch(views.feedView(), /data-post-id/);
   state.posts = [];
   assert.match(views.feedView(), /登录微博，查看订阅更新/);
+  assert.match(views.feedView(), /在 PeeKO 添加想追踪的微博账号/);
   assert.doesNotMatch(views.feedView(), /id="importExampleSubscriptions"/);
   state.accounts = [{ uid:'12345' }];
   state.linkedAccount = { linked:true, checkedAt:1, accessReady:false };
