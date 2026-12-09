@@ -1,6 +1,6 @@
 [package]
 name = "peeko"
-version = "0.9.0"
+version = "0.9.1"
 description = "PeeKO desktop client"
 edition = "2021"
 

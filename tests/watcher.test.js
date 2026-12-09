@@ -237,3 +237,19 @@ test('首次绑定时，访客 Cookie 和可打开微博首页不足以证明登
   assert.ok(reads.includes('/ajax/config/get_config'));
   assert.ok(!reads.includes('/'));
 });
+
+test('刷新进度按账号结束更新计数，并轮流显示仍在采集中的账号', async () => {
+  const { createRefreshProgress } = await import('../src/services/collection-progress.js');
+  const progress = createRefreshProgress();
+  progress.update({ stage:'refresh-start', totalAccounts:2 });
+  progress.update({ uid:'1', screenName:'账号甲' });
+  progress.update({ uid:'2', screenName:'账号乙' });
+  progress.update({ stage:'fetching', uid:'1', page:2 });
+  progress.update({ stage:'enriching', uid:'2', page:1, completed:3, total:5 });
+  assert.equal(progress.text(0), '已检测 0/2 个订阅 · 账号甲 · 正在读取第 2 页微博');
+  assert.equal(progress.text(1), '已检测 0/2 个订阅 · 账号乙 · 正在检查第 1 页下载链接 · 3/5 条');
+  progress.update({ stage:'account-complete', uid:'2', completedAccounts:1 });
+  assert.match(progress.text(1), /已检测 1\/2 个订阅 · 账号甲/);
+  progress.update({ stage:'account-complete', uid:'1', completedAccounts:2 });
+  assert.equal(progress.text(), '已检测 2/2 个订阅 · 正在整理同步结果');
+});

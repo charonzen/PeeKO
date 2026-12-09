@@ -36,6 +36,7 @@ export function createFeedController({ state, getWatcher, render, invoke, saveUp
     if (renderTask) { clearTimeout(titleNoticeTimer); state.titleNotice = ''; state.titleNoticeError = false; state.progress = ''; }
     state.busy = name;
     state.refreshing = name === "refresh";
+    if (state.refreshing) state.firstSyncProgress = '';
     if (renderTask) render();
     try { await action(); } catch (error) { notify(error.message || String(error), true); }
     finally { state.busy = ""; state.refreshing = false; state.progress = ''; if (renderTask) render(); }

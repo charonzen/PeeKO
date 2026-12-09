@@ -6,7 +6,7 @@ PeeKO 是一款微博影視資源追蹤工具，目前提供 macOS 用戶端。�
 
 ## 安裝
 
-從 [GitHub Releases](https://github.com/charonzen/PeeKO/releases) 下載 Apple Silicon 版 DMG，開啟後將 **PeeKO** 拖入 **Applications（應用程式）**。此儲存庫為私人儲存庫，下載需要 GitHub 存取權限。
+從 [GitHub Releases](https://github.com/charonzen/PeeKO/releases) 下載 Apple Silicon 版 DMG，開啟後將 **PeeKO** 拖入 **Applications（應用程式）**。
 
 專案設定的最低系統版本為 macOS 12。目前的安裝檔使用臨時簽章，尚未通過 Apple 公證。
 

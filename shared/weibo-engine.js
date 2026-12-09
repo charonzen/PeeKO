@@ -108,6 +108,8 @@ async function performRefreshAllAccounts() {
   const postMap = new Map(state.posts.map((post) => [String(post.id), post]));
   const accounts = [];
   const diagnostics = [];
+  let completedAccounts = 0;
+  onProgress({ stage: "refresh-start", totalAccounts: state.accounts.length });
 
   const accountResults = await mapWithConcurrency(
     state.accounts,
@@ -126,6 +128,9 @@ async function performRefreshAllAccounts() {
         return { account, result, durationMs: Date.now() - startedAt };
       } catch (error) {
         return { account, error, durationMs: Date.now() - startedAt };
+      } finally {
+        completedAccounts++;
+        onProgress({ stage: "account-complete", uid: account.uid, completedAccounts });
       }
     }
   );

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PeeKO",
   "description": "追踪微博账号近期原创动态，并定时检查新内容。",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "permissions": ["alarms", "cookies", "declarativeNetRequest", "scripting", "storage", "tabs"],
   "host_permissions": [
     "http://*/*",

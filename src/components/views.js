@@ -29,7 +29,10 @@ export function createViews(state, { virtual = false } = {}) {
       if (!state.posts.length && state.importingExampleInDiscovery) {
         empty = emptyState({ title:t('正在导入示例订阅…'), loading:true });
       } else if (!state.posts.length && state.refreshing && !filter) {
-        empty = emptyState({ title:t('正在同步订阅…'), loading:true });
+        empty = emptyState({
+          title:t('正在同步订阅…'), loading:true,
+          progress:state.firstSyncProgress || t('正在验证微博连接…'),
+        });
       } else if (!state.posts.length && !ready) {
         empty = emptyState({
           title:t(checking ? '正在验证微博连接…' : '登录微博，查看订阅更新'),

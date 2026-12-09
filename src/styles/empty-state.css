@@ -4,7 +4,8 @@
 .empty-state-copy { display:flex; flex-direction:column; align-items:center; width:100%; max-width:420px; }
 .empty-state-copy > .icon { width:32px; height:32px; flex:0 0 32px; margin-bottom:16px; }
 .empty-state-copy strong { display:block; margin:0; color:var(--text-primary); font-size:var(--type-title-size); line-height:var(--type-title-line); font-weight:var(--font-weight-bold); letter-spacing:-.025em; }
-.empty-state-copy p { margin:8px 0 0; color:var(--text-secondary); font-size:var(--type-description-size); line-height:var(--type-heading-line); letter-spacing:-.015em; }
+.empty-state-copy p { margin:8px 0 0; color:var(--text-secondary); }
+.empty-state-copy p:not(.dialog-progress) { font-size:var(--type-description-size); line-height:var(--type-heading-line); letter-spacing:-.015em; }
 .workspace-scroll > .page-empty { flex:1 0 auto; width:100%; height:auto; }
 .workspace-scroll > .poster-grid:has(> .empty-state) { display:grid; flex:1 0 auto; padding-block:0; }
 .workspace-scroll > .poster-grid > .empty-state { align-self:stretch; }

@@ -6,7 +6,7 @@ PeeKO is a macOS app for tracking film and TV releases shared on Weibo. Browse r
 
 ## Installation
 
-Download the Apple Silicon DMG from [GitHub Releases](https://github.com/charonzen/PeeKO/releases), open it, and drag **PeeKO** into **Applications**. Downloads require access to the private GitHub repository.
+Download the Apple Silicon DMG from [GitHub Releases](https://github.com/charonzen/PeeKO/releases), open it, and drag **PeeKO** into **Applications**.
 
 The configured minimum system version is macOS 12. The current installer is ad hoc signed and has not been notarized by Apple.
 

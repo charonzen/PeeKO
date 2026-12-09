@@ -187,6 +187,7 @@ test('发现页原地完成登录引导、导入、同步和重试', () => {
   state.refreshing = true;
   render();
   assert.match(empty.textContent, /正在同步订阅/);
+  assert.match(empty.querySelector('#firstSyncProgress').textContent, /正在验证微博连接/);
   state.refreshing = false;
   state.feedRefreshFailed = true;
   render();

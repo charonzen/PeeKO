@@ -12,7 +12,7 @@ import { createLayoutPopover } from "./components/layout-popover.js";
 import { createWorkDetailsLoader } from './services/work-details-cache.js';
 import { createAboutSettings } from './components/about-settings.js';
 import { createDeepSeekSettings } from './components/deepseek-settings.js';
-import { formatCollectionProgress } from "./services/collection-progress.js";
+import { createRefreshProgress, formatCollectionProgress } from "./services/collection-progress.js";
 import { createFeedController } from "./services/feed-controller.js";
 import { createTitleMotion } from "./ui/title-motion.js";
 import { createWeiboDrawer } from "./components/weibo-drawer.js";
@@ -98,6 +98,23 @@ function applyState(raw) {
   feed.applyState(raw);
   syncMenuBarCount();
 }
+const firstSync = createRefreshProgress();
+let firstSyncTimer;
+let firstSyncStartedAt;
+function updateFirstSyncCopy() {
+  if (!state.refreshing) {
+    clearInterval(firstSyncTimer);
+    firstSyncTimer = undefined;
+    return;
+  }
+  const accountIndex = Math.floor((Date.now() - firstSyncStartedAt) / 2000);
+  const text = firstSync.text(accountIndex);
+  if (state.firstSyncProgress === text) return;
+  state.firstSyncProgress = text;
+  const line = app.querySelector('#firstSyncProgress');
+  if (line) line.textContent = text;
+}
+
 const watcher = createDesktopWatcher({
   onChange: applyState,
   onAutomaticRefresh: () => previewWorkUpdates || state.busy || state.loading ? false : refresh(true, true),
@@ -106,7 +123,14 @@ const watcher = createDesktopWatcher({
       state.progress = formatCollectionProgress(progress);
       if (progress.stage === "profile") accountDialog.setAvatar(progress.avatar);
       accountDialog.sync();
-    } else if (state.busy === "refresh" && !progress.stage) {
+    } else if (state.refreshing && !state.posts.length) {
+      firstSync.update(progress);
+      if (progress.stage === 'refresh-start') {
+        firstSyncStartedAt = Date.now();
+        firstSyncTimer ??= setInterval(updateFirstSyncCopy, 500);
+        updateFirstSyncCopy();
+      }
+    } else if (state.refreshing && !progress.stage) {
       state.progress = `正在检测「${progress.screenName || progress.uid}」`;
       render();
     }

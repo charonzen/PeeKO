@@ -8,13 +8,10 @@ import { settingRow, settingsStatusButton } from './settings-controls.js';
 
 const repositoryUrl = 'https://github.com/charonzen/PeeKO';
 const changelogKey = 'peeko.changelogSeen';
-const changelogDate = '2026-12-08';
+const changelogDate = '2026-12-09';
 const updates = [
-  ['新增', '支持繁體中文和 English 界面。'],
-  ['新增', '详情显示地区、作品类型、题材及豆瓣和 IMDb 评分。'],
-  ['改进', '改进微博短地址解析和影视标题识别。'],
-  ['改进', '收藏与取消收藏增加动效，并减少页面重绘。'],
-  ['修复', '修正发现页与收藏页切换时的标题残留。'],
+  ['改进', '首次同步显示已检测的订阅数、当前账号和采集阶段。'],
+  ['新增', 'GitHub README 支持简体中文、繁體中文和 English。'],
 ];
 
 export function aboutSetting(state) {
