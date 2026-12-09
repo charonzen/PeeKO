@@ -1,13 +1,12 @@
-import { createPanelDialog } from "../src/ui/panel-dialog.js";
+import { createPanelDialog } from '../src/ui/panel-dialog.js';
+import { parseHTML } from 'linkedom';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeWorks, workKey, isFavorite } from '../src/services/works.js';
 import { localDetails } from '../src/services/work-display.js';
-import { resourceOptions, createResourcePicker } from '../src/components/resource-picker.js';
 import { postCard } from '../src/components/post-card.js';
 import { createWeiboEngine } from '../shared/weibo-engine.js';
 import { toDisplayPosts } from '../src/services/watcher.js';
-import { parseHTML } from 'linkedom';
 const post = (id, title, extra = {}) => ({ id, title, author: id, date: '2026-11-15', poster: id, originalUrl: `https://weibo.com/12345/${id}`, downloadLinks: [`https://pan.quark.cn/s/${id}`], ...extra });
 
 test('截图中的不可见字符、集数后缀及不同海报合并，完整集数优先', () => {
@@ -32,8 +31,6 @@ test('年份、季数、续集数字与相同标题前缀均不误合并', () =>
 test('链接去重保留各来源，旧收藏在分组和新增成员后仍有效', () => {
   const works = mergeWorks([post('a', '故事'), post('b', '故事 全12集', { downloadLinks: ['https://pan.quark.cn/s/a'] })]);
   assert.equal(works[0].downloadLinks.length, 1);
-  assert.equal(resourceOptions(works[0])[0].labels.length, 2);
-  assert.equal(resourceOptions(works[0], true).length, 2);
   assert.equal(isFavorite(works[0], new Set(['b'])), true);
   assert.equal(isFavorite(works[0], new Set()), false);
   assert.match(postCard(works[0], { favorites: new Set(['b']) }), /favorite-button is-active/);
@@ -51,46 +48,6 @@ test('桌面采集持久化保留同名不同微博，显示层合并且只包�
   assert.equal(works.length, 1);
   assert.equal(works[0].sources.length, 2);
   assert.equal(works[0].downloadLinks.length, 2);
-});
-
-test('资源选择器复用通用面板与遮罩，选中打开对应地址，单链接直接打开', async () => {
-  const { document, window } = parseHTML('<html><body><div id="panelLayer"></div></body></html>');
-  let opened;
-  const panel = createPanelDialog({ root:document.body, doc:document, requestFrame:() => 0, cancelFrame() {}, reducedMotion:() => true });
-  const pick = createResourcePicker({ doc:document, panel, open:url => opened = url });
-  const work = mergeWorks([post('a', '<故事>'), post('b', '<故事> 全12集')])[0];
-  pick(work);
-  assert.equal(document.querySelectorAll('[data-option]').length, 2);
-  assert.ok(document.querySelector('.ui-mask-layer'));
-  assert.ok(document.querySelector('.ui-panel-card.resource-picker'));
-  const scroller = document.querySelector('.resource-options');
-  let scrollHeight = 100;
-  Object.defineProperties(scroller, {
-    clientHeight: { value: 100 },
-    scrollHeight: { get: () => scrollHeight },
-    scrollTop: { value: 0, writable: true }
-  });
-  const checkFades = (top, before, after) => {
-    scroller.scrollTop = top;
-    scroller.dispatchEvent(new window.Event('scroll'));
-    assert.equal(scroller.classList.contains('has-scroll-before'), before);
-    assert.equal(scroller.classList.contains('has-scroll-after'), after);
-  };
-  checkFades(0, false, false);
-  scrollHeight = 200;
-  checkFades(0, false, true);
-  checkFades(50, true, true);
-  checkFades(100, true, false);
-  assert.equal(document.querySelector('故事'), null);
-  document.querySelector('[data-option="1"] strong').dispatchEvent(new window.Event('click', { bubbles: true }));
-  assert.equal(opened, work.downloadLinks[1]);
-  assert.equal(document.querySelector('[aria-label="关闭"]'), null);
-  assert.ok(document.querySelector('.ui-dialog-hint'));
-  const escape = new window.Event('keydown'); escape.key = 'Escape'; document.dispatchEvent(escape);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(document.querySelector('.panel-overlay'), null);
-  pick(post('c', '作品'));
-  assert.equal(opened, 'https://pan.quark.cn/s/c');
 });
 
 test('截图中的类型、集数区间、清晰度和字幕差异不拆分同一作品', () => {

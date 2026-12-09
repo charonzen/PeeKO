@@ -1,3 +1,4 @@
+import { t } from '../services/language.js';
 import { exitMenu } from '../ui/menu-motion.js';
 import { showAnchoredMenu } from '../ui/anchored-menu.js';
 import { createSlidingIndicators } from '../ui/sliding-indicators.js';
@@ -6,11 +7,11 @@ import { segmentedControl } from './settings-controls.js';
 
 const storageKey = 'peeko.posterLayout';
 const sizes = ['small', 'medium', 'large'];
-const labels = { small:'小', medium:'中', large:'大' };
+
 const panelId = 'layoutPopover';
 
 export function layoutButton() {
-  return iconButton({ id:'layoutToggle', label:'调整布局', glyph:'layout-grid',
+  return iconButton({ id:'layoutToggle', label:t('调整布局'), glyph:'layout-grid',
     attributes:{ 'aria-haspopup':'dialog', 'aria-controls':panelId, 'aria-expanded':'false' } });
 }
 
@@ -27,10 +28,10 @@ export function createLayoutPopover({ root, storage, onSizeChange = () => {}, on
   panel.id = panelId;
   panel.className = 'anchored-popover layout-popover';
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', '卡片布局');
-  panel.innerHTML = `<div class="layout-option"><span>卡片尺寸</span>
-    ${segmentedControl({ id:'layoutCardSize', label:'卡片尺寸', attribute:'data-layout-size', values:sizes, selected:size, labels })}
-  </div><div class="layout-option"><span id="layoutTagsLabel">显示标签</span>
+  panel.setAttribute('aria-label', t('卡片布局'));
+  panel.innerHTML = `<div class="layout-option"><span>${t('卡片尺寸')}</span>
+    ${segmentedControl({ id:'layoutCardSize', label:t('卡片尺寸'), attribute:'data-layout-size', values:sizes, selected:size, labels:{ small:t('小'), medium:t('中'), large:t('大') } })}
+  </div><div class="layout-option"><span id="layoutTagsLabel">${t('显示标签')}</span>
     <button class="ui-switch" type="button" role="switch" aria-labelledby="layoutTagsLabel"><span class="ui-switch-thumb" aria-hidden="true"></span></button>
   </div>`;
   const indicator = createSlidingIndicators(panel);
@@ -67,6 +68,11 @@ export function createLayoutPopover({ root, storage, onSizeChange = () => {}, on
   }
 
   function open(button) {
+    panel.setAttribute('aria-label', t('卡片布局'));
+    panel.querySelector('.layout-option > span').textContent = t('卡片尺寸');
+    panel.querySelector('#layoutCardSize').setAttribute('aria-label', t('卡片尺寸'));
+    panel.querySelector('#layoutTagsLabel').textContent = t('显示标签');
+    options.forEach((option, index) => { option.textContent = t(['小', '中', '大'][index]); });
     beforeOpen();
     anchor = button;
     button.setAttribute('aria-expanded', 'true');

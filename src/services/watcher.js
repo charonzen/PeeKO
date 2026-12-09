@@ -109,7 +109,10 @@ export function toDisplayPosts(rawState, engine) {
   const cutoff = Date.now() - days * 86400000;
   return mergeWorks(rawState.posts
     .filter(post => new Date(post.createdAt).getTime() >= cutoff)
-    .filter(post => uids.has(String(post.accountUid)))
+    .filter(post => {
+      const uid = String(post.accountUid);
+      return uids.has(uid) && (!post.user?.uid || String(post.user.uid) === uid);
+    })
     .flatMap(post => {
       const links = engine.getDownloadLinks(post);
       if (!links.length) return [];

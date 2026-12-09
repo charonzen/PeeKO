@@ -1,14 +1,15 @@
+import { t } from '../services/language.js';
 import { dialogHint, floatingInputForm, panelMarkup } from './panel-markup.js';
 import { createPanelDialog } from '../ui/panel-dialog.js';
 import { actionButton, settingRow } from './settings-controls.js';
 
 export function deepSeekSetting(state) {
   const bound = state.deepSeekStatus === 'bound';
-  return settingRow({ id:'deepSeekStatus', title:'DeepSeek', description:'使用 API Key 连接',
+  return settingRow({ id:'deepSeekStatus', title:'DeepSeek', description:t('使用 API Key 连接'),
     leading:'<span class="settings-row-icon deepseek-settings-icon" aria-hidden="true"></span>',
     content:state.deepSeekStatus ? `<div class="connection-actions">
-      ${actionButton({ id:'deepSeekBind', label:bound ? '更换 Key' : '绑定 Key', primary:!bound })}
-      ${bound ? actionButton({ id:'deepSeekUnbind', label:'解除绑定' }) : ''}
+      ${actionButton({ id:'deepSeekBind', label:bound ? t('更换 Key') : t('绑定 Key'), primary:!bound })}
+      ${bound ? actionButton({ id:'deepSeekUnbind', label:t('解除绑定') }) : ''}
     </div>` : '' });
 }
 

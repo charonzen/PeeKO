@@ -61,15 +61,19 @@
   background:var(--glass-menu-hover);
 }
 
-/* Use BooMO's dark capsule colors over posters without adding a blur per grid item. */
-.poster-copy :is(.download-tag,.download-overflow) {
+.post-detail-metadata .download-tag { color:var(--text-primary); }
+
+/* Use the dark capsule palette on posters and in dark details. */
+.poster-copy :is(.download-tag,.download-overflow),
+:root[data-theme="dark"] .post-detail-metadata .download-tag {
+  color:#fff;
   --glass-surface:rgba(38,42,44,.76);
   --glass-capsule-border:rgba(255,255,255,.08);
   --glass-capsule-highlight:rgba(255,255,255,.04);
   --glass-elevation:0 0 1px rgba(0,0,0,.25);
   background:var(--glass-surface);
 }
-.poster-copy :is(.download-tag,.download-overflow),
+:is(.poster-copy,.post-detail-metadata) :is(.download-tag,.download-overflow),
 .poster-card .work-update-badge {
   -webkit-backdrop-filter:none;
   backdrop-filter:none;

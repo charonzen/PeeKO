@@ -228,6 +228,22 @@ pub async fn ensure_weibo_session(app: tauri::AppHandle, show: bool) -> Result<(
 }
 
 #[tauri::command]
+pub async fn clear_weibo_session(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let window = app.get_webview_window("main").ok_or("未找到主窗口")?;
+        let cookies = window.cookies().map_err(|error| error.to_string())?;
+        for cookie in cookies {
+            if cookie.domain().is_some_and(|domain| is_weibo(domain.trim_start_matches('.'))) {
+                window.delete_cookie(cookie).map_err(|error| error.to_string())?;
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub async fn weibo_cookie(
     app: tauri::AppHandle,
     url: String,

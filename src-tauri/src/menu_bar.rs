@@ -1,17 +1,33 @@
 use tauri::{
     image::Image,
+    menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     App, AppHandle,
 };
 
 const TRAY_ID: &str = "peeko-menu-bar";
+const OPEN: &str = "peeko-tray-open";
+const QUIT: &str = "peeko-tray-quit";
 
 pub fn setup(app: &App) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, OPEN, "打开 PeeKO", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, QUIT, "退出 PeeKO", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(Image::from_bytes(include_bytes!("../icons/peeko-template.png"))?)
+        .icon(Image::from_bytes(include_bytes!(
+            "../icons/peeko-template.png"
+        ))?)
         .icon_as_template(true)
         .tooltip("PeeKO")
+        .menu(&menu)
         .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            OPEN => {
+                super::show_main_window(app);
+            }
+            QUIT => app.exit(0),
+            _ => {}
+        })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,

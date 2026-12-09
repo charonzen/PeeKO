@@ -31,3 +31,17 @@ export function selectFeedPosts(state) {
   selections.set(state, { uid, source:state.posts, posts });
   return posts;
 }
+
+export function feedOptionCounts(state) {
+  const counts = Object.fromEntries(state.accounts.map(account => [String(account.uid), 0]));
+  counts[''] = state.posts.length;
+  counts[unreadFeedFilter] = 0;
+  for (const post of state.posts) {
+    if (workNotice(post, state.workUpdates)) counts[unreadFeedFilter]++;
+    const authors = new Set((post.sources || [post]).map(source => String(source.accountUid)));
+    for (const uid of authors) {
+      if (Object.hasOwn(counts, uid)) counts[uid]++;
+    }
+  }
+  return counts;
+}

@@ -1,4 +1,5 @@
 use crate::work_identity::{cache_key, WorkIdentity};
+use crate::work_metadata::WorkMetadata;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
@@ -9,6 +10,8 @@ pub struct DoubanDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) imdb_id: Option<String>,
     synopsis: Option<String>,
+    #[serde(default)]
+    metadata: Option<WorkMetadata>,
     rating: Option<Rating>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rating_saved_at: Option<i64>,
@@ -193,10 +196,11 @@ pub async fn lookup_douban_detail(
         };
         let previous_url = entry.details.url.as_deref().and_then(subject_url);
         let api_key = crate::deepseek::app_key(&app)?;
-        let (url, rating, imdb_id) = if let Some(url) = previous_url.as_deref() {
+        let (url, rating, imdb_id, metadata) = if let Some(url) = previous_url.as_deref() {
             (
                 Some(url.to_owned()),
                 lookup::fetch_subject_rating(&api_key, url).await?,
+                None,
                 None,
             )
         } else {
@@ -207,8 +211,13 @@ pub async fn lookup_douban_detail(
             .await
             .map_err(|_| "豆瓣评分匹配超时".to_owned())??;
             match recovered {
-                Some(details) => (details.url, details.rating, details.imdb_id),
-                None => (None, None, None),
+                Some(details) => (
+                    details.url,
+                    details.rating,
+                    details.imdb_id,
+                    details.metadata,
+                ),
+                None => (None, None, None, None),
             }
         };
         let db = state.database.lock().map_err(|error| error.to_string())?;
@@ -224,6 +233,9 @@ pub async fn lookup_douban_detail(
             if imdb_id.is_some() {
                 current.details.imdb_id = imdb_id;
             }
+            if metadata.is_some() {
+                current.details.metadata = metadata;
+            }
             current.details.rating_saved_at = Some(now);
             current.rating_expires_at = (now + crate::storage::RATING_CACHE_SECONDS) * 1000;
             let data =
@@ -235,6 +247,42 @@ pub async fn lookup_douban_detail(
             .map_err(|error| error.to_string())?;
         }
         return Ok(Some(current));
+    }
+
+    #[cfg(target_os = "macos")]
+    if let Some(url) = cached
+        .as_ref()
+        .filter(|entry| entry.details.metadata.is_none() && entry.details.synopsis.is_some())
+        .and_then(|entry| entry.details.url.as_deref())
+        .and_then(subject_url)
+    {
+        if let Ok(api_key) = crate::deepseek::app_key(&app) {
+            if let Ok(Ok(metadata)) = tokio::time::timeout(
+                std::time::Duration::from_secs(12),
+                lookup::fetch_metadata(&api_key, &url),
+            )
+            .await
+            {
+                let db = state.database.lock().map_err(|error| error.to_string())?;
+                let mut current = read_cache(&db, &key).map_err(|error| error.to_string())?;
+                if let Some(entry) = current
+                    .as_mut()
+                    .filter(|entry| entry.details.url.as_deref() == Some(url.as_str()))
+                {
+                    entry.details.metadata = Some(metadata);
+                    let data =
+                        serde_json::to_string(&entry.details).map_err(|error| error.to_string())?;
+                    db.execute(
+                        "UPDATE douban_details SET data=?1 WHERE work_key=?2",
+                        [&data, &key],
+                    )
+                    .map_err(|error| error.to_string())?;
+                    if entry.details.synopsis.is_some() {
+                        return Ok(current);
+                    }
+                }
+            }
+        }
     }
 
     if cached
@@ -276,6 +324,7 @@ pub async fn lookup_douban_detail(
                     details.rating_saved_at = entry.details.rating_saved_at;
                 }
                 details.imdb_id = details.imdb_id.or(entry.details.imdb_id);
+                details.metadata = details.metadata.or(entry.details.metadata);
             }
         }
         if details.url.is_none() {

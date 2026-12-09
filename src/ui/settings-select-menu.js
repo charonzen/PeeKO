@@ -45,6 +45,12 @@ export function bindSettingsSelectMenus({ app, workspace, signal }) {
         item.setAttribute('aria-checked', String(selected));
         item.textContent = option.textContent;
         if (selected) item.insertAdjacentHTML('beforeend', icon('check'));
+        else if (option.dataset.count !== undefined) {
+          const count = doc.createElement('span');
+          count.className = 'settings-select-option-count';
+          count.textContent = option.dataset.count;
+          item.append(count);
+        }
         item.addEventListener('click', () => {
           close(true);
           choose(option);

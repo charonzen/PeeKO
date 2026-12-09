@@ -9,7 +9,7 @@ import { isFavorite } from '../services/works.js';
 
 const searchExamples = ['悬疑韩剧', '科幻电影', '犯罪美剧', '爱情日剧', '喜剧电影', '英剧悬疑'];
 
-export function createSearchController({ state, searchOverlay, searchResults, searchStatus = () => '', interpretQuery, matchRegions, hydratePosters, openDetail = () => {}, openResources, openDownload, toggleFavorite, updateGrids = () => {}, closeSources = () => {} }) {
+export function createSearchController({ state, searchOverlay, searchResults, searchStatus = () => '', interpretQuery, matchRegions, hydratePosters, openDetail = () => {}, openDownload, toggleFavorite, updateGrids = () => {}, closeSources = () => {} }) {
 const scheduleResults = frameLatest(updateSearchResults);
 let searchVersion = 0;
 
@@ -32,7 +32,7 @@ function updateSearchResults() {
   closeSources();
   renderInto(results, searchResults());
   document.getElementById('searchStatus').textContent = searchStatus();
-  updateGrids();
+  updateGrids('search');
   document.querySelector('#searchOverlay .search-dialog-shell')?.classList.toggle('has-value', Boolean(state.query));
   hydratePosters(results);
 }
@@ -110,7 +110,7 @@ function openSearch() {
   document.querySelector('.desktop-shell')?.insertAdjacentHTML('beforeend', searchOverlay());
   document.querySelector('.workspace')?.setAttribute('inert', '');
   bindSearchEvents();
-  updateGrids();
+  updateGrids('search');
   const overlay = document.querySelector('#searchOverlay');
   overlay.classList.remove('is-open');
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -161,8 +161,6 @@ function bindSearchEvents() {
     if (!event.target.closest('button')) {
       if (card) openDetail(card.dataset.postId, card);
     }
-    const resources = event.target.closest('[data-resource-id]');
-    if (resources) openResources(resources.dataset.resourceId, resources.dataset.resourceProvider);
     const download = event.target.closest('[data-download-url]');
     const favorite = event.target.closest('[data-favorite-id]');
     if (download) openDownload(download.dataset.downloadUrl);
@@ -173,7 +171,7 @@ function bindSearchEvents() {
   });
 }
 
-return { open: openSearch, bind: bindSearchEvents, reset() {
+return { open: openSearch, bind: bindSearchEvents, updateResults:updateSearchResults, reset() {
   scheduleResults.cancel();
   clearInterpretation();
   document.querySelector('#searchOverlay')?.remove();

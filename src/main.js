@@ -1,6 +1,12 @@
+import { createNotificationPreferences } from './services/notification-preferences.js';
+import { currentLanguage, loadLanguage, setLanguage, t } from './services/language.js';
+import { titleLineHtml } from './components/window-toolbar.js';
+import { panelMarkup } from './components/panel-markup.js';
+import { createPanelDialog } from './ui/panel-dialog.js';
 import { createTheme } from "./services/theme.js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createPostDetail } from "./components/post-detail.js";
+import { animateFavoriteButton } from "./components/favorite-button.js";
 import { createSourceMenu } from "./components/source-menu.js";
 import { createLayoutPopover } from "./components/layout-popover.js";
 import { createWorkDetailsLoader } from './services/work-details-cache.js';
@@ -13,7 +19,6 @@ import { createWeiboDrawer } from "./components/weibo-drawer.js";
 import { createAddAccountDialog } from "./components/add-account-dialog.js";
 import { isFavorite } from "./services/works.js";
 import { clearWorkUpdate, countUnreadWorks, loadWorkUpdates, saveWorkUpdates, workNotice } from './services/work-updates.js';
-import { createResourcePicker } from "./components/resource-picker.js";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { hydratePosters, resolvePosterSource, resolvePosterTint } from "./services/posters.js";
 import { createDesktopWatcher } from "./services/watcher.js";
@@ -30,14 +35,12 @@ if (isTauri() && navigator.userAgent.includes('Macintosh')) {
   document.documentElement.setAttribute('data-window-material', '');
 }
 const state = { route: "feed", query: "", searchOpen: false, posts: [], accounts: [], linkedAccount: null, busy: "", titleNotice: "", titleNoticeError: false, loading: true, refreshing: false, sidebarOpen: true, favorites: new Set(), updateRange: 60, refreshHours: 6, addingAccount: false };
+state.language = loadLanguage(window.localStorage);
+document.documentElement.lang = currentLanguage();
 state.workUpdates = loadWorkUpdates(window.localStorage);
-const notificationKey = 'peeko.notificationMode';
-const notificationModes = new Set(['all', 'favorites', 'off']);
-const savedNotificationMode = window.localStorage.getItem(notificationKey);
-state.notificationMode = notificationModes.has(savedNotificationMode) ? savedNotificationMode : 'all';
 let previewWorkUpdates = false;
 import { createViews } from "./components/views.js";
-const {feedView,simpleView,searchOverlay,searchResults,searchStatus} = createViews(state, { virtual: true });
+const {feedView,simpleView,starredContent,searchOverlay,searchResults,searchStatus} = createViews(state, { virtual: true });
 const app = document.querySelector("#app");
 const slidingIndicators = createSlidingIndicators(app);
 const tooltips = createTooltip();
@@ -127,9 +130,10 @@ function render() {
   pageMotion.update(state.route, { loading: state.loading });
   accountDialog.sync();
   weiboDrawer.sync();
-  pickResources.sync();
+  unlinkDialog.sync();
   postDetail.sync();
   deepSeek.sync();
+  about.sync();
   titleMotion.update();
 }
 
@@ -139,7 +143,7 @@ const postDetail = createPostDetail({ root:app, hydrate:hydratePosters, resolveP
   fetchImdbRating,
   canSearchDouban:() => state.deepSeekStatus === 'bound',
   closeSources:() => sourceMenu.close(true),
-  beforeOpen() { sourceMenu.close(); tooltips.hide(); pickResources.close(); } });
+  beforeOpen() { sourceMenu.close(); tooltips.hide(); } });
 function openDetail(id, card) {
   const post = state.posts.find(item => item.id === id);
   if (!post) return;
@@ -149,11 +153,6 @@ function openDetail(id, card) {
     syncMenuBarCount();
     render();
   }
-}
-const pickResources = createResourcePicker({ open: openDownload, root:app });
-function openResources(id, provider) {
-  const post = state.posts.find(item => item.id === id);
-  if (post) return pickResources(post, false, provider);
 }
 async function openDownload(url, trigger) {
   if (!url) return;
@@ -165,7 +164,7 @@ async function openDownload(url, trigger) {
   try { await invoke("open_external", { url }); } catch { window.open(url, "_blank", "noopener"); }
 }
 
-const search = createSearchController({ state, searchOverlay, searchResults, searchStatus, hydratePosters, openDetail, openResources, openDownload, toggleFavorite, updateGrids: virtualGrids.update, closeSources:sourceMenu.close,
+const search = createSearchController({ state, searchOverlay, searchResults, searchStatus, hydratePosters, openDetail, openDownload, toggleFavorite, updateGrids: virtualGrids.update, closeSources:sourceMenu.close,
   interpretQuery:query => invoke('interpret_work_search', { query, currentYear:new Date().getFullYear() }),
   matchRegions:(regions, works) => invoke('match_work_regions', { regions, works }) });
 function toggleFavorite(id) {
@@ -173,11 +172,40 @@ function toggleFavorite(id) {
     const post = state.posts.find(item => item.id === id);
     if (!post) return;
     const selected = !isFavorite(post, state.favorites);
-    for (const memberId of post.memberIds || [id]) {
-      await invoke('set_favorite', { id: memberId, selected });
-      if (selected) state.favorites.add(memberId); else state.favorites.delete(memberId);
+    try {
+      for (const memberId of post.memberIds || [id]) {
+        await invoke('set_favorite', { id: memberId, selected });
+        if (selected) state.favorites.add(memberId); else state.favorites.delete(memberId);
+      }
+    } finally {
+      await updateFavoritePresentation(post);
     }
   });
+}
+
+async function updateFavoritePresentation(post) {
+  const saved = isFavorite(post, state.favorites);
+  const effects = [...app.querySelectorAll('[data-favorite-id]')]
+    .filter(button => button.dataset.favoriteId === post.id && button.getAttribute('aria-pressed') !== String(saved))
+    .map(button => animateFavoriteButton(button, saved));
+  if (state.route !== 'starred') return;
+  if (!saved) await Promise.all(effects);
+  if (state.route !== 'starred') return;
+
+  const posts = state.posts.filter(item => isFavorite(item, state.favorites));
+  const scroll = app.querySelector('#workspaceScroll');
+  const hasGrid = Boolean(scroll.querySelector('#starredGrid'));
+  if (hasGrid !== Boolean(posts.length)) renderInto(scroll, starredContent(posts));
+
+  const viewport = app.querySelector('.window-title:not(.has-status) .title-viewport');
+  if (viewport) {
+    const count = String(posts.length);
+    viewport.dataset.titleCount = count;
+    viewport.dataset.titleHtml = titleLineHtml(t(viewport.dataset.titlePage), count);
+    titleMotion.update();
+  }
+  virtualGrids.update('starred');
+  if (state.searchOpen) search.updateResults();
 }
 
 const weiboDrawer = createWeiboDrawer({
@@ -189,7 +217,7 @@ const weiboDrawer = createWeiboDrawer({
   }
 });
 const accountDialog = createAddAccountDialog({ root: app, state, render, task, engine: watcher.engine, notify, resolveAvatar: resolvePosterSource, beforeOpen: tooltips.hide });
-createAboutSettings({ root: app, state, render, invoke, notify, openDownload });
+const about = createAboutSettings({ root: app, state, render, invoke, notify, openDownload, storage:window.localStorage });
 const deepSeek = createDeepSeekSettings({ root:app, state, render, task, invoke, notify });
 const mainWindow = getCurrentWindow();
 const theme = createTheme({
@@ -201,21 +229,26 @@ state.theme = theme.preference;
 window.addEventListener('pagehide', theme.dispose, { once:true });
 async function importSubscriptions(example = false) {
   if (state.busy) return;
-  if (example) {
-    state.route = 'subscriptions';
-    state.query = '';
-  }
+  const fromDiscovery = example && state.route === 'feed';
+  if (fromDiscovery) state.feedFilter = '';
   let shouldRefresh = false;
-  await task('import', async () => {
-    const result = await invoke(example ? 'import_example_subscriptions' : 'import_subscriptions');
-    if (!result) return;
-    applyState(result.state);
-    const parts = [`导入 ${result.added} 个订阅`];
-    if (result.skipped) parts.push(`跳过 ${result.skipped} 个重复账号`);
-    notify(parts.join('，'));
-    shouldRefresh = example && result.added > 0 && state.linkedAccount?.linked;
-  });
-  if (shouldRefresh) await refresh(true);
+  state.importingExampleInDiscovery = fromDiscovery;
+  try {
+    await task('import', async () => {
+      const result = await invoke(example ? 'import_example_subscriptions' : 'import_subscriptions');
+      if (!result) return;
+      applyState(result.state);
+      const parts = [`导入 ${result.added} 个订阅`];
+      if (result.skipped) parts.push(`跳过 ${result.skipped} 个重复账号`);
+      notify(parts.join('，'));
+      shouldRefresh = example && (result.added > 0 || (fromDiscovery && !state.posts.length))
+        && state.linkedAccount?.linked && state.linkedAccount.accessReady;
+    });
+  } finally {
+    state.importingExampleInDiscovery = false;
+  }
+  if (shouldRefresh) await syncFirstContent();
+  else if (fromDiscovery) render();
 }
 function exportSubscriptions() {
   return task('export', async () => {
@@ -223,14 +256,60 @@ function exportSubscriptions() {
   });
 }
 
-function changeNotificationMode(mode) {
-  if (!notificationModes.has(mode) || mode === state.notificationMode) return;
-  window.localStorage.setItem(notificationKey, mode);
-  state.notificationMode = mode;
-  notify('通知设置已更新');
+const notifications = createNotificationPreferences({ state, storage:window.localStorage, invoke, render, notify });
+app.addEventListener('click', event => {
+  if (event.target.closest('#enableSystemNotifications:not(:disabled)')) void notifications.enable();
+  if (event.target.closest('#skipNotificationOnboarding:not(:disabled)')) notifications.skip();
+});
+
+const unlinkDialog = createPanelDialog({ root:app });
+function confirmWeiboUnlink() {
+  tooltips.hide();
+  unlinkDialog.open(panelMarkup({ labelledBy:'unlinkWeiboTitle', content:`
+    <div class="ui-panel-card ui-dialog-content">
+      <header class="ui-panel-header"><h2 id="unlinkWeiboTitle">${t('解除微博关联？')}</h2></header>
+      <p class="settings-dialog-description">${t('自动刷新将暂停，订阅、收藏和已收录内容会保留。')}</p>
+      <footer class="connection-actions">
+        <button class="secondary-button" type="button" data-close-dialog>${t('取消')}</button>
+        <button class="secondary-button destructive-button" type="button" id="confirmWeiboUnlink">${t('解除关联')}</button>
+      </footer>
+    </div>` }), {
+    focus:'[data-close-dialog]', returnFocus:() => app.querySelector('#accountMore') || app.querySelector('#loginWeiboButton'), onDismiss:() => unlinkDialog.close(),
+  });
+  unlinkDialog.element?.querySelector('#confirmWeiboUnlink')?.addEventListener('click', async () => {
+    if (state.busy) return;
+    await task('connection', async () => {
+      await invoke('clear_weibo_session');
+      await watcher.engine.unlinkWeibo();
+      notify(t('已解除微博关联'));
+    });
+    await unlinkDialog.close();
+  }, { once:true });
 }
 
-const bindEvents = createAppEvents({ app, state, render, search, task, watcher, notify, refresh, clearUnread, initialize, openDownload, openResources, openDetail, changeTheme:theme.set, changeNotificationMode, toggleFavorite, toggleSidebar: sidebarMotion.toggle, openAddAccount: accountDialog.open, openWeiboDrawer:weiboDrawer.open, importSubscriptions, importExampleSubscriptions:() => importSubscriptions(true), exportSubscriptions, deepSeek, beforeNavigate() { weiboDrawer.destroy(); search.reset(); accountDialog.reset(); pickResources.close(); postDetail.close(); deepSeek.reset(); } });
+const bindEvents = createAppEvents({ app, state, render, search, task, watcher, notify, refresh, clearUnread, initialize, openDownload, openDetail, changeTheme:theme.set, changeLanguage(value) {
+  state.language = setLanguage(value, window.localStorage);
+  document.documentElement.lang = currentLanguage();
+  render();
+}, changeNotificationMode:notifications.changeMode, toggleFavorite, toggleSidebar: sidebarMotion.toggle, openAddAccount() {
+  if (state.route === 'feed') {
+    state.route = 'subscriptions';
+    state.query = '';
+  }
+  accountDialog.open();
+}, openWeiboDrawer:weiboDrawer.open, unlinkWeibo:confirmWeiboUnlink, importSubscriptions, importExampleSubscriptions:() => importSubscriptions(true), exportSubscriptions, deepSeek, beforeNavigate() { about.close(); unlinkDialog.destroy(); weiboDrawer.destroy(); search.reset(); accountDialog.reset(); postDetail.close(); deepSeek.reset(); } });
+
+async function syncFirstContent() {
+  if (!state.accounts.length) return;
+  const route = state.route;
+  const hadContent = state.posts.length > 0;
+  await refresh(true);
+  if (!hadContent && state.posts.length && state.route === route && route === 'subscriptions') {
+    state.route = 'feed';
+    document.querySelector('#workspaceScroll').scrollTop = 0;
+    render();
+  }
+}
 
 let startupRefreshStarted = false;
 async function initialize() {
@@ -239,6 +318,7 @@ async function initialize() {
     previewWorkUpdates = await invoke('preview_work_updates').catch(() => false);
     const raw = await watcher.initialize();
     state.favorites = new Set(await invoke('list_favorites'));
+    notifications.initialize(raw);
     applyState(raw);
     if (previewWorkUpdates) {
       const favorites = state.posts.filter(post => isFavorite(post, state.favorites));
@@ -256,32 +336,40 @@ async function initialize() {
 
   if (startupRefreshStarted || previewWorkUpdates) return;
   startupRefreshStarted = true;
-  if (state.accounts.length && state.linkedAccount?.linked) {
-    await refresh(true);
-    if (state.linkedAccount?.screenName) return;
-  }
-  if (state.linkedAccount?.linked) {
-    void task('connection', () => watcher.engine.checkWeiboLink());
-  }
+  if (state.linkedAccount?.loginOpenedAt) await verifyWeiboLogin();
+  else if (state.accounts.length && state.linkedAccount?.linked) await syncFirstContent();
 }
 
+window.addEventListener('languagechange', () => {
+  if (state.language !== 'system') return;
+  const previous = currentLanguage();
+  setLanguage('system');
+  if (previous === currentLanguage()) return;
+  document.documentElement.lang = currentLanguage();
+  render();
+});
 initialize();
 void deepSeek.load();
+void notifications.syncPermission();
 invoke('window_controls_right').then(right => {
   if (Number.isFinite(right) && right > 0) document.documentElement.style.setProperty('--window-controls-right', `${right}px`);
 }).catch(() => {});
+async function verifyWeiboLogin() {
+  let ready = false;
+  await task('connection', async () => {
+    const link = await watcher.engine.checkWeiboLink();
+    ready = link.linked && link.accessReady;
+    if (!ready) notify(t('微博连接未验证，请继续登录'), true);
+  });
+  if (ready && !state.posts.length) await syncFirstContent();
+}
+
 window.addEventListener('focus', async () => {
+  void notifications.syncPermission();
   if (state.loading || state.busy) return;
   try {
     const raw = await watcher.engine.getState();
     applyState(raw);
-    if (raw.linkedWeiboAccount?.loginOpenedAt) {
-      let ready = false;
-      await task('connection', async () => {
-        const link = await watcher.engine.checkWeiboLink();
-        ready = link.linked && link.accessReady;
-      });
-      if (ready && state.accounts.length && !state.posts.length) await refresh(true);
-    }
+    if (raw.linkedWeiboAccount?.loginOpenedAt) await verifyWeiboLogin();
   } catch (error) { notify(error.message || String(error), true); }
 });

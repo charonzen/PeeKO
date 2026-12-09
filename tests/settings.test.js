@@ -7,7 +7,7 @@ import { createAppEvents } from '../src/ui/events.js';
 
 function fixture() {
   const { document, window } = parseHTML('<html><body><div id="app"></div></body></html>');
-  const state = { route: 'settings', sidebarOpen: true, posts: [], accounts: [], favorites: new Set(), query: '', updateRange: 60, refreshHours: 6, linkedAccount: { linked: true, accessReady: true, screenName: '示例账号' } };
+  const state = { route: 'settings', sidebarOpen: true, posts: [], accounts: [], favorites: new Set(), query: '', updateRange: 60, refreshHours: 6, notificationPermission:'granted', linkedAccount: { linked: true, accessReady: true, screenName: '示例账号' } };
   const views = createViews(state);
   const app = document.querySelector('#app');
   const render = () => renderInto(app, views.simpleView('settings'));
@@ -18,7 +18,7 @@ function fixture() {
 test('设置更新保留下拉控件和焦点目标，并同步选中项', () => {
   const { app, state, render } = fixture();
   const select = app.querySelector('#contentRangeOptions');
-  assert.equal(app.querySelectorAll('.settings-row select').length, 4);
+  assert.equal(app.querySelectorAll('.settings-row select').length, 5);
   assert.deepEqual([...app.querySelectorAll('.settings-group h2')].map(heading => heading.textContent), ['外观', '账号', '内容更新', 'AI', '关于']);
   assert.match(app.querySelector('.settings-group-heading').textContent, /自然语言/);
   assert.match(app.querySelector('.settings-group-heading').textContent, /豆瓣和 IMDb/);
@@ -32,6 +32,13 @@ test('设置更新保留下拉控件和焦点目标，并同步选中项', () =>
   assert.equal(app.querySelector('.profile-link').textContent, '示例账号');
   assert.equal(app.querySelector('.profile-link').parentElement.textContent, '已登录 示例账号');
   assert.equal(app.querySelector('#checkConnectionButton').textContent.trim(), '连接正常');
+  assert.ok(app.querySelector('#accountMore'));
+  for (const account of [null, { linked:true, accessReady:false }]) {
+    state.linkedAccount = account;
+    render();
+    assert.equal(app.querySelector('#accountMore'), null);
+    assert.ok(app.querySelector('#loginWeiboButton'));
+  }
 });
 
 test('替换设置组件后，时间范围、刷新周期及登录检测仍调用原有操作', async () => {
@@ -62,4 +69,123 @@ test('替换设置组件后，时间范围、刷新周期及登录检测仍调�
     assert.equal(app.querySelector('#contentRangeOptions').disabled, true);
     assert.equal(app.querySelector('#sidebarToggle').disabled, false);
   } finally { globalThis.document = previous; }
+});
+
+test('通知范围只在系统授权后显示，并保留原先选中的范围', () => {
+  const { app, state, render } = fixture();
+  state.notificationMode = 'favorites';
+  for (const [permission, label] of [[undefined, '开启通知'], ['prompt', '开启通知'], ['denied', '打开系统设置']]) {
+    state.notificationPermission = permission;
+    render();
+    assert.equal(app.querySelector('#notificationOptions'), null);
+    assert.equal(app.querySelector('#enableSystemNotifications').textContent, label);
+  }
+  state.notificationPermission = 'granted';
+  render();
+  assert.equal(app.querySelector('#enableSystemNotifications'), null);
+  assert.equal(app.querySelector('#notificationOptions option[selected]').value, 'favorites');
+});
+
+test('语言选择持久化，设置和更新记录随界面语言切换', async () => {
+  const { loadLanguage, setLanguage } = await import('../src/services/language.js');
+  const { createAboutSettings } = await import('../src/components/about-settings.js');
+  const { window, app, state, render } = fixture();
+  const values = new Map();
+  const storage = { getItem:key => values.get(key), setItem:(key, value) => values.set(key, value) };
+  const panel = {
+    element:null,
+    open(html) { const template = app.ownerDocument.createElement('template'); template.innerHTML = html; this.element = template.content.firstElementChild; },
+  };
+  try {
+    createAboutSettings({ root:app, state, storage, panel });
+    state.language = setLanguage('en', storage);
+    assert.equal(loadLanguage(storage), 'en');
+    render();
+    assert.equal(app.querySelector('#languageOptions option[selected]').value, 'en');
+    assert.equal(app.querySelector('#languageLabel').textContent, 'Language');
+    app.querySelector('#openAppChangelog').dispatchEvent(new window.Event('click', { bubbles:true }));
+    assert.equal(panel.element.querySelector('#changelogTitle').textContent, 'What’s New');
+    assert.equal(state.changelogUnread, false);
+    state.language = setLanguage('zh-Hant', storage);
+    render();
+    assert.equal(app.querySelector('#languageLabel').textContent, '語言');
+    assert.equal(app.querySelector('#openAppChangelog').textContent.trim(), '更新了什麼');
+  } finally {
+    setLanguage('zh-Hans');
+  }
+});
+
+test('跟随系统记住选择并匹配系统语言，显式语言优先', async () => {
+  const { currentLanguage, loadLanguage, setLanguage } = await import('../src/services/language.js');
+  const values = new Map();
+  const storage = { getItem:key => values.get(key), setItem:(key, value) => values.set(key, value) };
+  try {
+    assert.equal(setLanguage('system', storage, ['ja-JP', 'zh-TW']), 'system');
+    assert.equal(currentLanguage(), 'zh-Hant');
+    assert.equal(loadLanguage(storage, ['en-US']), 'system');
+    assert.equal(currentLanguage(), 'en');
+    assert.equal(loadLanguage(storage, ['fr-FR']), 'system');
+    assert.equal(currentLanguage(), 'zh-Hans');
+    assert.equal(setLanguage('zh-Hans', storage, ['en-US']), 'zh-Hans');
+    assert.equal(loadLanguage(storage, ['en-US']), 'zh-Hans');
+    assert.equal(currentLanguage(), 'zh-Hans');
+  } finally {
+    setLanguage('zh-Hans');
+  }
+});
+
+test('首次同步后才邀请开启通知，拒绝和打开系统设置后可继续', async () => {
+  const { createNotificationPreferences } = await import('../src/services/notification-preferences.js');
+  const { notificationOnboarding } = await import('../src/components/notification-settings.js');
+  const values = new Map();
+  const state = { route:'feed', posts:[] };
+  const calls = [];
+  let permission = 'prompt';
+  const preferences = createNotificationPreferences({
+    state,
+    storage:{ getItem:key => values.get(key), setItem:(key, value) => values.set(key, value) },
+    invoke:async (command, args) => {
+      calls.push(command);
+      if (args?.request && permission === 'prompt') permission = 'denied';
+      return permission;
+    },
+    render() {}, notify() {},
+  });
+  preferences.initialize({ posts:[] });
+  assert.equal(state.notificationMode, 'off');
+  assert.equal(notificationOnboarding(state, false), '');
+  state.posts = [{ id:'first' }];
+  state.lastRefreshAt = '2026-12-08';
+  await preferences.syncPermission();
+  assert.match(notificationOnboarding(state, true), /开启更新通知/);
+  await preferences.enable();
+  assert.equal(state.notificationMode, 'off');
+  assert.equal(state.notificationPermission, 'denied');
+  assert.doesNotMatch(calls.join(), /open_notification_settings/);
+  await preferences.changeMode('favorites');
+  assert.equal(calls.at(-1), 'open_notification_settings');
+  permission = 'granted';
+  await preferences.syncPermission();
+  assert.equal(state.notificationMode, 'favorites');
+  assert.equal(state.notificationOffer, false);
+  assert.equal(notificationOnboarding(state, true), '');
+
+  const existing = { posts:[{ id:'existing' }] };
+  const restored = createNotificationPreferences({
+    state:existing, storage:{ getItem:key => values.get(key) }, invoke() {}, render() {}, notify() {},
+  });
+  restored.initialize(existing);
+  assert.equal(existing.notificationMode, 'favorites');
+  assert.equal(existing.notificationOffer, false);
+
+  values.clear();
+  const newInstall = { route:'feed', posts:[{ id:'first' }], lastRefreshAt:'2026-12-08' };
+  const skipped = createNotificationPreferences({
+    state:newInstall, storage:{ getItem:key => values.get(key), setItem:(key, value) => values.set(key, value) },
+    invoke() { assert.fail('跳过通知引导不应请求系统权限'); }, render() {}, notify() {},
+  });
+  skipped.initialize({ posts:[] });
+  skipped.skip();
+  assert.equal(values.get('peeko.notificationMode'), 'off');
+  assert.equal(values.get('peeko.notificationOnboarding'), 'done');
 });

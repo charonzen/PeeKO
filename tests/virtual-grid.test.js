@@ -4,6 +4,7 @@ import { parseHTML } from 'linkedom';
 import { createVirtualGrids, visibleRows } from '../src/ui/virtual-grid.js';
 import { visibleCoverTagCount } from '../src/ui/cover-tags.js';
 import { createViews } from '../src/components/views.js';
+import { renderInto } from '../src/ui/reconcile.js';
 
 function fixture(mode = 'feed') {
   const { document, window } = parseHTML(`<div id="app"><main class="workspace-scroll"><section id="testGrid" class="poster-grid" data-virtual-grid="${mode}"></section></main></div>`);
@@ -152,7 +153,58 @@ test('虚拟视图不生成完整卡片模板，仍展示总数并正确生成�
   assert.match(views.feedView(), /title-count">1000</);
   assert.doesNotMatch(views.feedView(), /data-post-id/);
   state.posts = [];
-  assert.match(views.feedView(), /尚未订阅账号/);
+  assert.match(views.feedView(), /登录微博，查看订阅更新/);
+  assert.doesNotMatch(views.feedView(), /id="importExampleSubscriptions"/);
+  state.accounts = [{ uid:'12345' }];
+  state.linkedAccount = { linked:true, checkedAt:1, accessReady:false };
+  assert.match(views.feedView(), /id="loginWeiboButton"[^>]*>继续登录/);
+  state.accounts = [];
+  state.linkedAccount.accessReady = true;
+  assert.match(views.feedView(), /id="importExampleSubscriptions"/);
+  assert.match(views.feedView(), /id="addAccountButton"/);
+});
+
+test('发现页原地完成登录引导、导入、同步和重试', () => {
+  const { root, state } = fixture();
+  Object.assign(state, { route:'feed', accounts:[], posts:[], notificationOffer:true, notificationPermission:'prompt' });
+  const views = createViews(state);
+  const render = () => renderInto(root, views.feedView());
+  render();
+  const empty = root.querySelector('#feedGrid .empty-state');
+  assert.ok(empty.querySelector('#loginWeiboButton'));
+  assert.equal(root.querySelector('#notificationOnboarding'), null);
+  state.linkedAccount = { linked:true, accessReady:true };
+  render();
+  assert.equal(root.querySelector('#feedGrid .empty-state'), empty);
+  assert.ok(empty.querySelector('#importExampleSubscriptions'));
+  assert.ok(empty.querySelector('#addAccountButton'));
+  state.importingExampleInDiscovery = true;
+  render();
+  assert.match(empty.textContent, /正在导入示例订阅/);
+  assert.equal(empty.getAttribute('role'), 'status');
+  state.accounts = [{ uid:'12345' }];
+  state.importingExampleInDiscovery = false;
+  state.refreshing = true;
+  render();
+  assert.match(empty.textContent, /正在同步订阅/);
+  state.refreshing = false;
+  state.feedRefreshFailed = true;
+  render();
+  assert.match(empty.textContent, /订阅已保存，同步未完成/);
+  assert.equal(empty.querySelector('#retryFeedRefresh').textContent, '重试同步');
+  state.posts = [{ id:'first', title:'第一部作品', poster:'/example.png' }];
+  state.lastRefreshAt = '2026-12-08';
+  state.busy = 'refresh';
+  render();
+  assert.equal(root.querySelector('#notificationOnboarding'), null);
+  state.busy = '';
+  render();
+  assert.ok(root.querySelector('#feedGrid .poster-card'));
+  assert.equal(root.querySelector('#feedGrid .empty-state'), null);
+  const offer = root.querySelector('#notificationOnboarding');
+  assert.equal(offer.nextElementSibling.id, 'feedGrid');
+  assert.ok(offer.querySelector('#skipNotificationOnboarding'));
+  assert.ok(offer.querySelector('#enableSystemNotifications'));
 });
 
 test('收藏页虚拟搜索在取消收藏后重新筛选，切回发现页恢复全部搜索范围', () => {

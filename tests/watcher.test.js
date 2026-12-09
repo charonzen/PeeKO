@@ -25,7 +25,7 @@ function fixture(fetchStrategy = 'mobile', onProgress = () => {}, comments = [],
       if (url.hostname === 't.cn') return { status:200, url:'https://pan.quark.cn/s/from-short-qr', text:'', contentType:'text/html' };
       if (url.pathname.endsWith('/buildComments')) payload.data = comments;
       else if (url.pathname.endsWith('/hotflow')) payload.data = { data:mobileComments };
-      else if (url.pathname === '/ajax/profile/info') payload.data.user = { id:'12345', screen_name:'测试账号', avatar_hd:'https://tvax2.sinaimg.cn/avatar.jpg' };
+      else if (url.pathname === '/ajax/profile/info') payload.data.user = { id:'12345', idstr:url.searchParams.has('custom') ? '12345' : undefined, screen_name:'测试账号', avatar_hd:'https://tvax2.sinaimg.cn/avatar.jpg' };
       else if (url.searchParams.get('type') === 'uid') payload.data.userInfo = { id: url.searchParams.get('value'), screen_name: '测试账号' };
       else if ((url.pathname.includes('getIndex') || url.pathname.includes('mymblog')) && (!url.searchParams.has('page') || url.searchParams.get('page') === '1')) {
         const uid = url.searchParams.get('containerid')?.match(/(?:107603|230413|100505)(\d+)/)?.[1] || '12345';
@@ -182,4 +182,58 @@ test('桌面评论缺图时读取移动评论中的图片 ID，并解析二维�
   assert.deepEqual(f.scanned, [image]);
   assert.ok(f.state.posts[0].downloadLinks.includes('https://pan.quark.cn/s/from-short-qr'));
   f.watcher.dispose();
+});
+
+test('隐藏归到已订阅主页的其他作者微博，保留没有作者 UID 的历史条目', () => {
+  const base = { accountUid:'7798368637', createdAt:new Date().toISOString(), downloadLinks:['https://pan.quark.cn/s/example'] };
+  const posts = [
+    { ...base, id:'5371749401101521', textHtml:'其他作者的作品', user:{ uid:'9032179676', screenName:'追剧阿亮' } },
+    { ...base, id:'legacy', textHtml:'历史作品', user:{ screenName:'踏雪寻梦km' } },
+  ];
+  const engine = { getDownloadLinks:post => post.downloadLinks, cleanPostTitleText:text => text };
+  const visible = toDisplayPosts({ accounts:[{ uid:base.accountUid }], posts, contentRangeDays:30 }, engine);
+  assert.deepEqual(visible.map(post => post.id), ['legacy']);
+});
+
+test('微博短地址自动解析 UID，并用数字地址去重订阅', async () => {
+  const f = fixture('web');
+  const result = await f.watcher.engine.addAccount('https://weibo.com/example-alias');
+  assert.equal(result.account.uid, '12345');
+  assert.equal(result.account.profileUrl, 'https://weibo.com/u/12345');
+  assert.equal(f.state.posts[0].accountUid, '12345');
+  await f.watcher.engine.addAccount('https://weibo.com/u/12345');
+  assert.equal(f.state.accounts.length, 1);
+  f.watcher.dispose();
+});
+
+test('解除微博关联保留订阅与采集记录', async () => {
+  const f = fixture('web');
+  await f.watcher.engine.addAccount('12345');
+  const before = f.state;
+  await f.watcher.engine.unlinkWeibo();
+  assert.equal(f.state.linkedWeiboAccount, null);
+  assert.deepEqual(f.state.accounts, before.accounts);
+  assert.deepEqual(f.state.posts, before.posts);
+  f.watcher.dispose();
+});
+
+test('首次绑定时，访客 Cookie 和可打开微博首页不足以证明登录成功', async () => {
+  let state = { schemaVersion:1, accounts:[], posts:[], contentRangeDays:60, refreshIntervalHours:6 };
+  const reads = [];
+  const watcher = createDesktopWatcher({ call:async (command, args) => {
+    if (command === 'read_watcher_state') return structuredClone(state);
+    if (command === 'write_watcher_state') { state = structuredClone(args.value); return; }
+    if (command === 'weibo_cookie') return args.name === 'SUB' ? 'guest-cookie' : '';
+    if (command === 'weibo_signed_in_profile') return null;
+    if (command === 'weibo_page_fetch' || command === 'desktop_fetch') {
+      reads.push(new URL(args.url).pathname);
+      return { status:200, url:args.url, contentType:'application/json', text:'{"ok":1,"data":{}}' };
+    }
+    assert.fail(command);
+  } });
+  const account = await watcher.engine.checkWeiboLink();
+  assert.equal(account.accessReady, false);
+  assert.match(account.accessError, /尚未验证微博登录/);
+  assert.ok(reads.includes('/ajax/config/get_config'));
+  assert.ok(!reads.includes('/'));
 });

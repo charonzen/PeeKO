@@ -1,14 +1,3 @@
-/* Resource dialogs use the shared BooMO panel and mask; only list layout is local. */
-.ui-panel-card.resource-picker { display:flex; flex-direction:column; max-height:calc(100dvh - 144px); min-height:0; color:var(--text-primary); }
-.resource-picker > .ui-panel-header { flex:0 0 auto; }
-.resource-title { flex:0 0 auto; margin:0; color:var(--text-secondary); font-size:var(--type-body-size); line-height:var(--type-body-line); overflow-wrap:anywhere; }
-.resource-options { display:grid; gap:8px; min-height:0; overflow:auto; }
-.resource-options button { display:grid; gap:6px; width:100%; padding:16px; border:0; border-radius:12px; text-align:left; background:var(--surface-capsule-gray); color:inherit; font:inherit; cursor:pointer; transition:background .2s var(--motion); }
-.resource-options button:hover { background:var(--surface-hover-strong); }
-.resource-options button:focus-visible { outline:2px solid var(--text-secondary); outline-offset:-2px; }
-.resource-options strong { font-size:var(--type-body-size); line-height:var(--type-body-line); }
-.resource-options span, .resource-options small { overflow-wrap:anywhere; font-size:var(--type-small-size); line-height:var(--type-small-line); color:var(--text-secondary); }
-
 .poster-card { cursor:pointer; }
 .poster-card:focus-visible { outline:2px solid var(--text-secondary); outline-offset:2px; }
 .ui-panel-card.post-detail {
@@ -18,6 +7,10 @@
   --detail-item-gap:16px;
   --detail-control-gap:8px;
   --detail-text-gap:4px;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  color:var(--text-primary);
   gap:var(--detail-section-gap);
   padding:var(--detail-panel-padding);
   height:calc(100dvh - 144px - var(--detail-poster-reveal));
@@ -32,8 +25,11 @@
 .post-detail-heading { min-width:0; overflow-wrap:anywhere; }
 .post-detail-heading h2 { margin:0; font-size:var(--type-title-size); line-height:var(--type-title-line); }
 .post-detail-heading p { margin:var(--detail-text-gap) 0 0; color:var(--text-secondary); font-size:var(--type-compact-size); }
+.post-detail-metadata:not([hidden]) { display:flex; flex-wrap:wrap; gap:4px; }
+.post-detail-body-slot:not([hidden]) + .post-detail-metadata:not([hidden]) { margin-block-start:12px; }
+.post-detail-metadata:not([hidden]):has(+ .resource-timeline) { margin-block-end:var(--detail-section-gap); }
 .post-detail-body-slot { overflow:clip; }
-.post-detail-body-slot:has(+ .resource-timeline)::after { content:""; display:block; height:var(--detail-section-gap); }
+.post-detail-body-slot:has(+ .post-detail-metadata[hidden] + .resource-timeline)::after { content:""; display:block; height:var(--detail-section-gap); }
 .post-detail-body { margin:6px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--type-body-size); line-height:1.55; }
 .post-detail-ai-status { margin:6px 0 0; color:var(--text-secondary); font-size:var(--type-compact-size); line-height:1.55; }
 .post-detail-ai-status:empty { display:none; }
@@ -168,14 +164,15 @@
   border:1px solid var(--panel-edge); background:var(--dialog-background);
 }
 .panel-overlay.has-detail-flight:not(.is-detail-flying,.is-detail-exiting,.is-content-closing)
-  :is(.post-detail-hero,.post-detail-actions,.post-detail-body-slot,.post-detail-scroll > .resource-timeline) {
+  :is(.post-detail-hero,.post-detail-actions,.post-detail-metadata,.post-detail-body-slot,.post-detail-scroll > .resource-timeline) {
   animation:content-enter var(--motion-detail-content-duration) var(--motion-enter) backwards;
   animation-delay:calc(var(--detail-entry-step, 0) * var(--motion-detail-content-stagger));
 }
 .post-detail-actions { --detail-entry-step:1; }
+.post-detail-metadata,
 .post-detail-body-slot,
 .post-detail-scroll > .resource-timeline { --detail-entry-step:2; }
-.post-detail-body-slot:not([hidden]) + .resource-timeline { --detail-entry-step:3; }
+:is(.post-detail-body-slot,.post-detail-metadata):not([hidden]) ~ .resource-timeline { --detail-entry-step:3; }
 .panel-overlay.is-detail-flying .ui-mask-layer { transition:none; }
 
 @property --detail-poster-tint {

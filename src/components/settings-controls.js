@@ -5,12 +5,12 @@ export function actionButton({ id, label, primary = false, expanded, controls, i
   return `<button id="${escapeHtml(id)}" class="${primary ? 'primary' : 'secondary'}-button" type="button"${expanded === undefined ? "" : ` aria-expanded="${Boolean(expanded)}" aria-controls="${escapeHtml(controls)}"`}>${iconName ? icon(iconName) : ""}${escapeHtml(label)}</button>`;
 }
 
-export function settingSelect({ id, label, values, selected, unit = "", labels = {}, triggerContent, triggerClass = "settings-select-trigger", align = "end" }) {
+export function settingSelect({ id, label, values, selected, unit = "", labels = {}, counts = {}, triggerContent, triggerClass = "settings-select-trigger", align = "end" }) {
   const current = values.includes(selected) ? selected : values[0];
   const optionLabel = value => labels[value] || [value, unit].filter(Boolean).join(' ');
   const currentLabel = escapeHtml(optionLabel(current));
   const options = values.map(value =>
-    `<option value="${escapeHtml(value)}"${value === current ? ' selected' : ''}>${escapeHtml(optionLabel(value))}</option>`);
+    `<option value="${escapeHtml(value)}"${value === current ? ' selected' : ''}${counts[value] == null ? '' : ` data-count="${escapeHtml(counts[value])}"`}>${escapeHtml(optionLabel(value))}</option>`);
   return `<div class="settings-select-shell">
     <select id="${escapeHtml(id)}" class="settings-select" aria-label="${escapeHtml(label)}" hidden>${options.join('')}</select>
     <button type="button" class="${escapeHtml(triggerClass)}" data-select-align="${escapeHtml(align)}" data-select-id="${escapeHtml(id)}" data-select-label="${escapeHtml(label)}" aria-label="${escapeHtml(label)}，${currentLabel}" aria-expanded="false" aria-haspopup="menu">

@@ -27,13 +27,14 @@ export function createVirtualGrids(root, { state, hydrate, requestFrame = reques
       }
     }
   }) : null;
-  function update() {
+  function update(onlyMode) {
     for (const [grid] of grids) if (!grid.isConnected || !grid.hasAttribute('data-virtual-grid')) { observer?.unobserve(grid); grids.delete(grid); }
     const favorites = [...state.favorites].join(',');
     for (const grid of root.querySelectorAll('[data-virtual-grid]')) {
       if (!grids.has(grid)) { grids.set(grid, {}); observer?.observe(grid); }
       const record = grids.get(grid);
       const mode = grid.dataset.virtualGrid;
+      if (onlyMode && onlyMode !== mode) continue;
       const filters = mode === 'search' ? state.searchFilters : undefined;
       const source = mode === 'search' ? selectSearchPosts(state) : mode === 'feed' ? selectFeedPosts(state) : state.posts;
       const selection = mode === 'search' ? `${state.route}:${state.query.trim().toLowerCase()}:${state.route === 'starred' ? favorites : ''}` : mode === 'starred' ? favorites : '';
@@ -83,7 +84,7 @@ export function createVirtualGrids(root, { state, hydrate, requestFrame = reques
         + record.posts.slice(range.start, range.end).map(post => postCard(post, state)).join('')
         + spacer('Bottom', range.after, record.posts.length - range.end));
 
-      if (state.busy) grid.querySelectorAll('button').forEach(button => { button.disabled = true; });
+      if (state.busy && state.busy !== 'favorite') grid.querySelectorAll('button').forEach(button => { button.disabled = true; });
       record.rendered = key;
       record.workUpdates = state.workUpdates;
       record.tagWidth = cardWidth;

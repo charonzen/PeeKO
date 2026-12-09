@@ -23,3 +23,5 @@
 .workspace-scroll > :is(.page-empty, .poster-grid:has(> .empty-state), .subscriptions-page:has(> .subscription-empty)) { margin-top:calc(-1 * var(--content-header-height)); }
 
 .empty-state-copy > button { margin-top:16px; }
+
+.empty-state-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:16px; }

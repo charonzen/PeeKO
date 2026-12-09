@@ -43,7 +43,7 @@ export function createPostDetailMotion(overlay, source) {
       const destination = target();
       if (!overlay.isConnected || !destination || !visibleInWindow(destination.getBoundingClientRect(), view)
         || view.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
-      const regions = ['.post-detail-hero', '.post-detail-actions', '.post-detail-body-slot:not([hidden])', '.post-detail-scroll > .resource-timeline']
+      const regions = ['.post-detail-hero', '.post-detail-actions', '.post-detail-body-slot:not([hidden])', '.post-detail-metadata:not([hidden])', '.post-detail-scroll > .resource-timeline']
         .map(selector => overlay.querySelector(selector)).filter(Boolean);
       const style = motionStyle(overlay);
       const duration = motionDuration(style, '--motion-detail-content-duration', 230);

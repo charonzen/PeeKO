@@ -299,6 +299,11 @@ async function openWeiboLogin() {
   return { tabId: tab.id };
 }
 
+async function unlinkWeibo() {
+  const state = await getState();
+  await saveState({ ...state, linkedWeiboAccount: null });
+}
+
 async function checkWeiboLink() {
   return await checkWeiboLinkState();
 }
@@ -353,11 +358,11 @@ async function checkWeiboLinkState() {
 
   if (loginCookie) {
     try {
-      const probeUid = String(state.accounts[0]?.uid || "");
+      const probeUid = String(state.accounts[0]?.uid || (await profile)?.uid || "");
       if (probeUid) {
         await probeWeiboAccessDirect(probeUid);
-      } else if (!await warmWeiboSessionDirect()) {
-        throw new Error("微博后台连接暂不可用");
+      } else if (fetchStrategy === "web" || !await warmWeiboSessionDirect()) {
+        throw new Error("尚未验证微博登录");
       }
       account = {
         ...account,
@@ -436,17 +441,30 @@ async function resolveAccount(inputUrl) {
   const url = normalizeWeiboUrl(inputUrl);
   const directUid = extractUid(url);
 
-  try {
-    const profile = directUid
-      ? await resolveAccountFromProfileApi(directUid)
-      : await resolveAccountFromPage(url);
-    if (profile?.uid) return { ...profile, profileUrl: profile.profileUrl || url };
-  } catch (_error) {
-    // Fall back to URL-derived uid below.
+  if (directUid) {
+    try {
+      return await resolveAccountFromProfileApi(directUid);
+    } catch (_error) {
+      return { uid: directUid, profileUrl: url };
+    }
   }
 
-  if (directUid) {
-    return { uid: directUid, profileUrl: url };
+  const address = new URL(url);
+  const alias = address.pathname.match(/^\/([a-z][a-z0-9_-]*)\/?$/i)?.[1];
+  if (fetchStrategy === "web" && /^(?:www\.)?weibo\.com$/.test(address.hostname) && alias) {
+    try {
+      const endpoint = new URL("https://weibo.com/ajax/profile/info");
+      endpoint.searchParams.set("custom", alias);
+      const payload = await fetchWeiboAjaxJson(endpoint.href, "");
+      const user = payload?.data?.user;
+      const uid = String(user?.idstr || user?.id || "");
+      if (/^\d{5,}$/.test(uid)) return {
+        uid,
+        profileUrl: `https://weibo.com/u/${uid}`,
+        screenName: user.screen_name || "",
+        avatar: normalizeImageUrl(user.avatar_hd || user.avatar_large || user.profile_image_url || "")
+      };
+    } catch (_error) { /* Some aliases can only be resolved from the homepage. */ }
   }
 
   return await resolveAccountFromPage(url);
@@ -458,7 +476,10 @@ async function resolveAccountFromPage(url) {
     throw new Error("无法打开这个微博账号地址，请检查链接是否正确。");
   }
   const html = await response.text();
-  const uid = html.match(/\$CONFIG\[['"]oid['"]\]\s*=\s*['"](\d+)['"]/)?.[1]
+  const redirectedProfile = response.url && new URL(response.url);
+  const redirectedUid = redirectedProfile && /^(?:(?:www\.)?weibo\.com|m\.weibo\.cn)$/.test(redirectedProfile.hostname)
+    ? extractUid(redirectedProfile.href) : null;
+  const uid = redirectedUid || html.match(/\$CONFIG\[['"]oid['"]\]\s*=\s*['"](\d+)['"]/)?.[1]
     || html.match(/"profileInfo"\s*:\s*\{[^}]*"id"\s*:\s*"(\d+)"/)?.[1]
     || html.match(/"user"\s*:\s*\{[^}]*"id"\s*:\s*(\d+)/)?.[1];
 
@@ -634,7 +655,7 @@ async function fetchPostsFromWebProfileHtml(uid, cutoff, existingPostMap) {
       diagnostics.recent += 1;
     }
 
-    if (!mblog.retweeted_status && createdAt.getTime() >= cutoff) {
+    if (isOriginalByAccount(mblog, uid) && createdAt.getTime() >= cutoff) {
       originalMblogs.push({ mblog, createdAt });
     }
   }
@@ -759,7 +780,7 @@ async function fetchPostsFromContainer(uid, containerid, cutoff, existingPostMap
         diagnostics.recent += 1;
       }
 
-      if (!mblog.retweeted_status && createdAt.getTime() >= cutoff) {
+      if (isOriginalByAccount(mblog, uid) && createdAt.getTime() >= cutoff) {
         originalRecentCount += 1;
         if (!existingPostMap.has(String(mblog.id || mblog.mid))) {
           newOriginalCount += 1;
@@ -901,7 +922,7 @@ async function fetchPostsFromWebAjax(uid, cutoff, existingPostMap, forceBackfill
         diagnostics.recent += 1;
       }
 
-      if (!mblog.retweeted_status && createdAt.getTime() >= cutoff) {
+      if (isOriginalByAccount(mblog, uid) && createdAt.getTime() >= cutoff) {
         originalRecentCount += 1;
         if (!existingPostMap.has(String(mblog.id || mblog.mid))) {
           newOriginalCount += 1;
@@ -1434,6 +1455,11 @@ async function enrichPage(uid, items, existingPostMap, page, collected) {
     report();
     return post;
   });
+}
+
+function isOriginalByAccount(mblog, uid) {
+  const authorUid = mblog.user?.idstr || mblog.user?.id || mblog.user?.uid;
+  return !mblog.retweeted_status && (!authorUid || String(authorUid) === String(uid));
 }
 
 async function toPost(uid, mblog, createdAt, existingPostMap = new Map()) {
@@ -2326,6 +2352,6 @@ async function updateBadge(state) {
   });
 }
 
-return { addAccount, refreshAllAccounts, markRead, updateRefreshInterval, updateContentRange, removeAccount, openWeiboLogin, checkWeiboLink, getState, scheduleRefreshAlarm, normalizePosts, cleanPostTitleText, getDownloadLinks, extractPostPics };
+return { addAccount, refreshAllAccounts, markRead, updateRefreshInterval, updateContentRange, removeAccount, openWeiboLogin, checkWeiboLink, unlinkWeibo, getState, scheduleRefreshAlarm, normalizePosts, cleanPostTitleText, getDownloadLinks, extractPostPics };
 }
 

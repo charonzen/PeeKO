@@ -1,9 +1,9 @@
-import { favoriteButton, syncFavoriteButton } from './favorite-button.js';
-import { sourceControl, sourceEntries } from './source-menu.js';
-import { iconButton } from './icon-button.js';
+import { postDetailContent } from './post-detail-content.js';
+import { t } from '../services/language.js';
+import { weiboWorkMetadata } from '../services/work-search-filters.js';
+import { syncFavoriteButton } from './favorite-button.js';
 import { panelMarkup } from './panel-markup.js';
 import { setDetailLink } from './post-detail-links.js';
-import { resourceTimeline } from './resource-timeline.js';
 import { createPostDetailMotion } from '../ui/post-detail-motion.js';
 import { createPanelDialog } from '../ui/panel-dialog.js';
 import { escapeHtml } from './html.js';
@@ -25,37 +25,17 @@ export function createPostDetail({ root, isSaved = () => false, hydrate = () => 
       activePost = post;
       let dismissing = false;
       const local = localDetails(post);
-      const douban = `https://www.douban.com/search?cat=1002&q=${encodeURIComponent(local.search)}`;
-      const imdbQuery = [local.subtitle || local.lookupTitle, local.season ? '' : local.year].filter(Boolean).join(' ');
-      const imdbSearch = `https://www.imdb.com/find/?q=${encodeURIComponent(imdbQuery)}&s=tt`;
-      const poster = post.poster ? `<img class="poster-image post-detail-poster" data-poster-url="${escapeHtml(post.poster)}" alt="" decoding="async" />` : '';
-      const content = `          <div class="ui-panel-card ui-dialog-content resource-picker post-detail" tabindex="-1">
-            <div class="post-detail-actions">
-              ${favoriteButton(post.id, isSaved(post), "icon-button toolbar-circle post-detail-favorite")}
-              ${sourceControl(sourceEntries(post), "icon-button toolbar-circle post-detail-sources")}
-              ${iconButton({ label:'更多', glyph:'more', className:'icon-button toolbar-circle post-detail-more',
-                attributes:{ 'aria-expanded':'false', 'data-source-entries':JSON.stringify([[douban, '豆瓣', '', 'douban'], [imdbSearch, 'IMDb', '', 'imdb']]), 'data-link-menu-label':'影视资料' } })}
-            </div>
-            <header class="post-detail-hero">
-                ${poster}
-                <div class="post-detail-heading">
-                  <h2 id="postDetailTitle">${escapeHtml(local.title)}</h2>
-                  ${local.subtitle ? `<p class="post-detail-subtitle">${escapeHtml(local.subtitle)}</p>` : ''}
-                  ${local.info ? `<p>${escapeHtml(local.info)}</p>` : ''}
-                  <div class="post-detail-ratings">
-                    <span class="post-detail-rating-loading" data-rating-loading="douban" role="status" aria-label="正在获取豆瓣评分" hidden>豆瓣评分</span>
-                    <span class="post-detail-rating" hidden><span class="post-detail-rating-stars" aria-hidden="true">★★★★★</span><strong class="post-detail-rating-score"></strong><span class="post-detail-rating-votes"></span></span>
-                    <span class="post-detail-rating-loading" data-rating-loading="imdb" role="status" aria-label="正在获取 IMDb 评分" hidden>IMDb 评分</span>
-                    <span class="post-detail-imdb" hidden></span>
-                    <span class="post-detail-imdb-empty" hidden>IMDb 暂无评分</span>
-                  </div>
-                </div>
-            </header>
-            <div class="post-detail-scroll ui-scroll-edge-fades">
-              <div class="post-detail-body-slot" hidden><p class="post-detail-ai-label">AI 简介</p><p class="post-detail-ai-status" role="status"></p><p class="post-detail-body" hidden></p><button class="post-detail-synopsis-source" type="button" hidden></button></div>
-              ${resourceTimeline(post, { hasUpdate })}
-            </div>
-          </div>`;
+      const weibo = weiboWorkMetadata(post);
+      let doubanMetadata, imdbMetadata;
+      function metadataTags() {
+        const regions = [...new Set([...weibo.regions, ...(doubanMetadata?.regions || []), ...(imdbMetadata?.regions || [])])];
+        const genres = [...new Set([...weibo.genres, ...(doubanMetadata?.genres || []), ...(imdbMetadata?.genres || [])])];
+        const kind = doubanMetadata?.kind || imdbMetadata?.kind || weibo.kind;
+        return [...regions, { movie:t('电影'), series:t('剧集') }[kind], ...genres]
+          .filter(Boolean).map(label => `<span class="download-tag">${escapeHtml(label)}</span>`).join('');
+      }
+      let renderedMetadata = metadataTags();
+      const content = postDetailContent(post, local, { saved:isSaved(post), hasUpdate, metadata:renderedMetadata });
       panel.open(panelMarkup({ labelledBy:'postDetailTitle', content }), { focus:'.post-detail', returnFocus:() => entry?.target() || returnFocus, onDismiss:() => {
           if (dismissing || closeSources()) return;
           dismissing = true;
@@ -66,6 +46,14 @@ export function createPostDetail({ root, isSaved = () => false, hydrate = () => 
         } });
       const overlay = panel.element;
       if (!overlay) return;
+      const metadataRow = overlay.querySelector('.post-detail-metadata');
+      function syncMetadata() {
+        const tags = metadataTags();
+        if (tags === renderedMetadata) return;
+        renderedMetadata = tags;
+        metadataRow.innerHTML = tags;
+        metadataRow.hidden = !tags;
+      }
       syncFavorite();
       hydrate(overlay);
       const searchEnabled = Boolean(fetchDoubanDetail && canSearchDouban());
@@ -84,6 +72,8 @@ export function createPostDetail({ root, isSaved = () => false, hydrate = () => 
       const doubanLoading = overlay.querySelector('[data-rating-loading="douban"]');
       const show = result => {
         if (!isCurrent()) return;
+        doubanMetadata = result?.details?.metadata;
+        syncMetadata();
         const expired = (result?.details?.url || result?.details?.synopsis) && result.ratingExpiresAt <= Date.now();
         doubanLoading.hidden = !expired || !searchEnabled;
         if (result?.details) updateDoubanDetail(overlay, result.details, !result.cached, { showRating:!expired });
@@ -92,18 +82,22 @@ export function createPostDetail({ root, isSaved = () => false, hydrate = () => 
             refreshed => {
               if (!isCurrent()) return;
               doubanLoading.hidden = true;
+              if (refreshed?.details?.metadata) {
+                doubanMetadata = refreshed.details.metadata;
+                syncMetadata();
+              }
               if (refreshed?.details?.url) setDetailLink(overlay, '豆瓣', refreshed.details.url);
-              if (refreshed?.ratingExpiresAt > Date.now()) updateDoubanRating(overlay, refreshed.details.rating, true, refreshed.details.url ? '豆瓣 暂无评分' : '豆瓣 暂未匹配');
-              else updateDoubanRating(overlay, null, true, '豆瓣 暂未获取评分');
+              if (refreshed?.ratingExpiresAt > Date.now()) updateDoubanRating(overlay, refreshed.details.rating, true, refreshed.details.url ? t('豆瓣 暂无评分') : t('豆瓣 暂未匹配'));
+              else updateDoubanRating(overlay, null, true, t('豆瓣 暂未获取评分'));
             },
             () => {
               if (!isCurrent()) return;
               doubanLoading.hidden = true;
-              updateDoubanRating(overlay, null, true, '豆瓣 暂未获取评分');
+              updateDoubanRating(overlay, null, true, t('豆瓣 暂未获取评分'));
             },
           );
         }
-        if (!result?.details?.synopsis && searchEnabled) showDoubanStatus(overlay, '暂未获取到简介', !result?.cached);
+        if (!result?.details?.synopsis && searchEnabled) showDoubanStatus(overlay, t('暂未获取到简介'), !result?.cached);
       };
       const work = {
         title:local.lookupTitle, originalTitle:local.subtitle,
@@ -126,7 +120,7 @@ export function createPostDetail({ root, isSaved = () => false, hydrate = () => 
             if (ready) await ready;
             if (!isCurrent()) return;
             doubanLoading.hidden = true;
-            if (searchEnabled) showDoubanStatus(overlay, '简介获取失败，重新打开详情可重试', true);
+            if (searchEnabled) showDoubanStatus(overlay, t('简介获取失败，重新打开详情可重试'), true);
           },
         );
       }
@@ -140,21 +134,23 @@ export function createPostDetail({ root, isSaved = () => false, hydrate = () => 
         };
         const showRating = rating => {
           if (!isCurrent()) return;
+          imdbMetadata = rating?.metadata;
+          syncMetadata();
           imdbLoading.hidden = true;
           if (rating?.url) setDetailLink(overlay, 'IMDb', rating.url);
           const missing = overlay.querySelector('.post-detail-imdb-empty');
           const row = overlay.querySelector('.post-detail-imdb');
           if (rating?.score == null) {
             if (rating?.url || canSearchDouban()) {
-              missing.textContent = rating?.url ? 'IMDb 暂无评分' : 'IMDb 暂未匹配';
+              missing.textContent = rating?.url ? t('IMDb 暂无评分') : t('IMDb 暂未匹配');
               row.hidden = true;
               reveal(missing);
             }
             return;
           }
-          const scope = rating.series ? '（全剧）' : '';
+          const scope = rating.series ? `（${t('全剧')}）` : '';
           row.textContent = `IMDb ${rating.score.toFixed(1)} / 10${scope}`;
-          row.dataset.tooltip = `${new Intl.NumberFormat('zh-CN').format(rating.votes)} 人评价`;
+          row.dataset.tooltip = `${new Intl.NumberFormat('zh-CN').format(rating.votes)} ${t('人评价')}`;
           missing.hidden = true;
           reveal(row);
         };
@@ -164,7 +160,7 @@ export function createPostDetail({ root, isSaved = () => false, hydrate = () => 
         void (async () => {
           const initial = await Promise.resolve(ratingLookup).catch(() => null);
           if (!isCurrent()) return;
-          if (initial?.score != null) showRating(initial);
+          if (!ratingLookup?.cached && initial?.score != null) showRating(initial);
           const checked = result?.cached ? null : await Promise.resolve(result).catch(() => null);
           if (!isCurrent()) return;
           const verifiedId = checked?.details?.imdbId;
@@ -178,7 +174,7 @@ export function createPostDetail({ root, isSaved = () => false, hydrate = () => 
           }
           const confirmed = needsRetry ? await Promise.resolve(fetchImdbRating(work, { refresh:true })).catch(() => null) : null;
           const fallback = verifiedId && needsRetry ? { url:`https://www.imdb.com/title/${verifiedId}/` } : initial;
-          showRating(confirmed || fallback);
+          if (needsRetry || (!ratingLookup?.cached && initial?.score == null)) showRating(confirmed || fallback);
         })();
       }
       return true;

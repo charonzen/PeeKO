@@ -270,6 +270,7 @@ fn saved_details_survive_reopening_database_and_respect_work_year_and_season() {
         season: Some(1),
     };
     let saved = DoubanDetails {
+        metadata: None,
         url: Some("https://movie.douban.com/subject/37489171/".into()),
         imdb_id: None,
         synopsis: Some("示例剧情简介".into()),

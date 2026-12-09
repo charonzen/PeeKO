@@ -1,3 +1,4 @@
+import { t } from './language.js';
 import { summarizeRefresh, refreshSummaryText } from './refresh-summary.js';
 import { toDisplayPosts } from './watcher.js';
 import { collectWorkUpdates, countUnreadWorks } from './work-updates.js';
@@ -31,20 +32,22 @@ export function createFeedController({ state, getWatcher, render, invoke, saveUp
 
   async function task(name, action) {
     if (state.busy) return;
-    if (name !== 'favorite') { clearTimeout(titleNoticeTimer); state.titleNotice = ''; state.titleNoticeError = false; state.progress = ''; }
+    const renderTask = name !== 'favorite';
+    if (renderTask) { clearTimeout(titleNoticeTimer); state.titleNotice = ''; state.titleNoticeError = false; state.progress = ''; }
     state.busy = name;
     state.refreshing = name === "refresh";
-    render();
+    if (renderTask) render();
     try { await action(); } catch (error) { notify(error.message || String(error), true); }
-    finally { state.busy = ""; state.refreshing = false; state.progress = ''; render(); }
+    finally { state.busy = ""; state.refreshing = false; state.progress = ''; if (renderTask) render(); }
   }
 
   async function refresh(automatic = false, scheduled = false) {
     if (automatic && (!state.accounts.length || !state.linkedAccount?.linked)) return;
     return task("refresh", async () => {
       if (!state.accounts.length) { notify("请先添加订阅账号。", true); return; }
+      state.feedRefreshFailed = true;
       const link = await getWatcher().engine.checkWeiboLink();
-      if (!link.linked) throw new Error("微博登录已失效");
+      if (!link.linked || !link.accessReady) throw new Error(t("微博连接未验证，请重新登录后刷新"));
       const before = state.posts;
       const result = await getWatcher().engine.refreshAllAccounts();
       // The watcher already publishes the saved snapshot before refresh resolves.
@@ -63,6 +66,7 @@ export function createFeedController({ state, getWatcher, render, invoke, saveUp
         }
       }
       const failed = result.diagnostics?.filter(item => item.error || (item.mblogs === 0 && item.tried?.some(attempt => attempt.error || /ok=-100/.test(attempt.response || "")))) || [];
+      state.feedRefreshFailed = failed.length > 0;
       if (!failed.length) getWatcher().markRefreshed();
       notify(refreshSummaryText(changes, {
         unread:countUnreadWorks(state.posts, state.workUpdates), failed:failed.length,

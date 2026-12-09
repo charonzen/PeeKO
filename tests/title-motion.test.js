@@ -65,3 +65,31 @@ test('切换发现筛选时，胶囊宽度按目标昵称和数量过渡', () =>
   assert.deepEqual(calls.find(call => call.element === capsule).frames, [{ width:'80px' }, { width:'182px' }]);
   motion.destroy();
 });
+
+test('发现页标题正在滚动时切到收藏，移除发现页选择器并恢复正确标题', () => {
+  const { document, window } = parseHTML('<div id="app"></div>');
+  const root = document.querySelector('#app');
+  window.HTMLElement.prototype.animate = () => ({ cancel() {}, finished:new Promise(() => {}) });
+  const state = { route:'feed', sidebarOpen:true, query:'', posts:[], favorites:new Set(),
+    accounts:[{ uid:'12345', screenName:'测试账号' }] };
+  const views = createViews(state);
+  const motion = createTitleMotion(root, { reducedMotion:() => false });
+  const show = route => {
+    state.route = route;
+    renderInto(root, route === 'feed' ? views.feedView() : views.simpleView(route));
+    motion.update();
+  };
+  show('feed');
+  state.feedFilter = '12345';
+  show('feed');
+  assert.ok(root.querySelector('.title-line-previous'));
+  show('starred');
+  assert.equal(root.querySelector('.window-title strong').textContent, '收藏');
+  assert.equal(root.querySelector('.window-title .title-count').textContent, '0');
+  assert.equal(root.querySelector('.window-title .settings-select-shell'), null);
+  assert.equal(root.querySelector('.window-title .title-line-previous'), null);
+  show('feed');
+  assert.equal(root.querySelector('.title-filter-trigger strong').textContent, '测试账号');
+  assert.equal(root.querySelectorAll('.title-viewport').length, 1);
+  motion.destroy();
+});

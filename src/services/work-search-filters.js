@@ -49,6 +49,20 @@ function workMetadata(post) {
   return metadata.get(post);
 }
 
+export function weiboWorkMetadata(post) {
+  const { knownRegions, kind } = workMetadata(post);
+  const metadataText = [post, ...(post.sources || [])].map(source => {
+    const { title, lookupTitle, subtitle, releaseHeader } = localDetails(source);
+    const names = [title, lookupTitle, subtitle].filter(Boolean).sort((a, b) => b.length - a.length);
+    return names.reduce((text, name) => text.replaceAll(name, ''), `${source.title || ''} ${releaseHeader}`.normalize('NFKC'));
+  }).join(' ');
+  return {
+    regions: knownRegions.map(code => regions[code][0]),
+    kind: kind === 'series' ? 'series' : /电影|[美英日韩港台泰]片/u.test(metadataText) ? 'movie' : null,
+    genres: genres.filter(genre => metadataText.includes(genre)),
+  };
+}
+
 export function matchesWorkSearch(post, filters, regionMatches) {
   const { header, knownRegions, releaseYear, kind, titles } = workMetadata(post);
   const title = titleKey(filters.title);

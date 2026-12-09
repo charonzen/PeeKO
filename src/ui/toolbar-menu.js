@@ -1,6 +1,6 @@
 import { enterMenu, exitMenu } from './menu-motion.js';
 
-export function bindToolbarMenu({ header, listen, clearUnread, importSubscriptions, exportSubscriptions }) {
+export function bindToolbarMenu({ header, listen, actions }) {
   const document = header?.ownerDocument;
   const moreButton = header?.querySelector('[data-toolbar-more]');
   const menu = moreButton && document.getElementById(moreButton.getAttribute('aria-controls'));
@@ -28,12 +28,12 @@ export function bindToolbarMenu({ header, listen, clearUnread, importSubscriptio
       setMenuOpen(false);
       moreButton.focus({ preventScroll:true });
     });
-    listen(menu.querySelector('#clearUnreadButton'), 'click', () => {
-      setMenuOpen(false);
-      moreButton.focus({ preventScroll:true });
-      clearUnread();
-    });
-    listen(menu.querySelector('#importSubscriptions'), 'click', () => { setMenuOpen(false); importSubscriptions?.(); });
-    listen(menu.querySelector('#exportSubscriptions'), 'click', () => { setMenuOpen(false); exportSubscriptions?.(); });
+    for (const [id, action] of Object.entries(actions)) {
+      listen(menu.querySelector(`#${id}`), 'click', () => {
+        setMenuOpen(false);
+        moreButton.focus({ preventScroll:true });
+        action?.();
+      });
+    }
   }
 }

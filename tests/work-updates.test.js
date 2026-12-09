@@ -77,3 +77,16 @@ test('菜单栏按未读作品计数，合并来源只计一次', () => {
   assert.equal(countUnreadWorks(posts, afterRead), 1);
   assert.equal(countUnreadWorks(posts, clearWorkUpdate(added, afterRead)), 0);
 });
+
+test('收藏任务保持并发保护，成功时无需整页渲染', async () => {
+  const state = { busy:'', titleNotice:'原有提示' };
+  let renders = 0;
+  const feed = createFeedController({ state, render:() => { renders++; } });
+  await feed.task('favorite', async () => {
+    assert.equal(state.busy, 'favorite');
+    await feed.task('favorite', () => assert.fail('同一时刻只保存一次收藏'));
+    assert.equal(state.titleNotice, '原有提示');
+  });
+  assert.equal(state.busy, '');
+  assert.equal(renders, 0);
+});

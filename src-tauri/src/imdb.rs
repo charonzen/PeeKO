@@ -1,5 +1,6 @@
 use crate::douban;
 use crate::work_identity::{cache_key, lookup_names, WorkIdentity};
+use crate::work_metadata::WorkMetadata;
 use flate2::read::GzDecoder;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,8 @@ pub struct ImdbRating {
     votes: Option<u32>,
     url: String,
     series: bool,
+    #[serde(default)]
+    metadata: Option<WorkMetadata>,
     #[serde(default)]
     expires_at: i64,
 }
@@ -154,6 +157,7 @@ async fn fetch_rating(id: String, series: bool) -> ImdbRating {
         votes: rating.map(|(_, votes)| votes),
         url: format!("https://www.imdb.com/title/{id}/"),
         series,
+        metadata: None,
         expires_at: 0,
     }
 }
@@ -196,12 +200,43 @@ pub async fn lookup_imdb_rating(
         .as_ref()
         .and_then(|detail| detail.imdb_id.as_deref())
         .filter(|id| valid_title_id(id));
-    if let Some(cached) = cached {
-        if confirmed.is_none_or(|id| title_id(&cached.url).as_deref() == Some(id)) {
-            return Ok(Some(cached));
-        }
-    }
     let api_key = crate::deepseek::app_key(&app).ok();
+    let cached = cached
+        .filter(|rating| confirmed.is_none_or(|id| title_id(&rating.url).as_deref() == Some(id)));
+    let imdb_metadata = |url: String| {
+        let key = api_key.clone();
+        async move {
+            #[cfg(target_os = "macos")]
+            {
+                let key = key?;
+                tokio::time::timeout(Duration::from_secs(18), WorkMetadata::from_imdb(&key, &url))
+                    .await
+                    .ok()?
+                    .ok()
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = (url, key);
+                None
+            }
+        }
+    };
+    if let Some(mut rating) = cached {
+        if rating.metadata.is_none() {
+            rating.metadata = imdb_metadata(rating.url.clone()).await;
+            if rating.metadata.is_some() {
+                let data = serde_json::to_string(&rating).map_err(|e| e.to_string())?;
+                let db = state.database.lock().map_err(|e| e.to_string())?;
+                let saved_at = rating.expires_at / 1000 - crate::storage::RATING_CACHE_SECONDS;
+                db.execute(
+                    "UPDATE imdb_ratings SET data=?1 WHERE work_key=?2 AND saved_at=?3",
+                    rusqlite::params![data, key, saved_at],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
+        return Ok(Some(rating));
+    }
     let find_id = async {
         if let Some(id) = confirmed {
             return Ok(Some(id.to_owned()));
@@ -209,7 +244,7 @@ pub async fn lookup_imdb_rating(
         if let Some(id) = find_imdb_movie(&work).await {
             return Ok(Some(id));
         }
-        let Some(api_key) = api_key else {
+        let Some(api_key) = api_key.as_deref() else {
             return Ok(None);
         };
         // Old cached Douban entries lack the IMDb metadata field.
@@ -220,7 +255,7 @@ pub async fn lookup_imdb_rating(
         {
             let page = tokio::time::timeout(
                 Duration::from_secs(6),
-                crate::deepseek::post_json("v1/tools/fetch", &api_key, json!({ "url":url })),
+                crate::deepseek::post_json("v1/tools/fetch", api_key, json!({ "url":url })),
             )
             .await;
             if let Ok(Ok(page)) = page {
@@ -229,13 +264,17 @@ pub async fn lookup_imdb_rating(
                 }
             }
         }
-        search_imdb_id(&api_key, &work).await
+        search_imdb_id(api_key, &work).await
     };
     let id = tokio::time::timeout(Duration::from_secs(35), find_id)
         .await
         .map_err(|_| "IMDb 条目匹配超时".to_owned())??;
     let mut rating = if let Some(id) = id {
-        Some(fetch_rating(id, work.season.is_some()).await)
+        let url = format!("https://www.imdb.com/title/{id}/");
+        let metadata_task = tauri::async_runtime::spawn(imdb_metadata(url));
+        let mut rating = fetch_rating(id, work.season.is_some()).await;
+        rating.metadata = metadata_task.await.ok().flatten();
+        Some(rating)
     } else {
         None
     };

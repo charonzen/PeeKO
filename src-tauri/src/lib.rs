@@ -9,6 +9,7 @@ mod deepseek;
 mod douban;
 #[cfg(target_os = "macos")]
 mod imdb;
+mod work_metadata;
 mod storage;
 mod subscription_transfer;
 mod weibo;
@@ -19,6 +20,8 @@ mod work_identity;
 #[cfg(target_os = "macos")]
 mod menu_bar;
 mod poster_preview;
+mod notification_permissions;
+
 
 struct AppState {
     database: Mutex<Connection>,
@@ -284,6 +287,9 @@ fn cached_poster(app: tauri::AppHandle, url: String) -> Result<String, String> {
 #[cfg(target_os = "macos")]
 fn show_main_window(app: &tauri::AppHandle) -> bool {
     let Some(window) = app.get_webview_window("main") else { return false; };
+    if matches!(window.is_visible(), Ok(false)) {
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    }
     window.show().is_ok() && window.unminimize().is_ok() && window.set_focus().is_ok()
 }
 
@@ -353,6 +359,9 @@ pub fn run() {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     if window.hide().is_ok() {
                         api.prevent_close();
+                        let _ = window
+                            .app_handle()
+                            .set_activation_policy(tauri::ActivationPolicy::Accessory);
                     }
                 }
             }
@@ -364,6 +373,9 @@ pub fn run() {
 
             list_posts,
             report_work_changes,
+            notification_permissions::notification_permission,
+            notification_permissions::open_notification_settings,
+
             set_unread_work_count,
             preview_work_updates,
             deepseek::deepseek_status,
@@ -392,6 +404,7 @@ pub fn run() {
             weibo::open_weibo_drawer_in_browser,
             weibo::weibo_signed_in_profile,
             weibo::weibo_cookie,
+            weibo::clear_weibo_session,
             weibo::desktop_fetch,
             weibo::weibo_page_fetch
         ])

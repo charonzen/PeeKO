@@ -15,14 +15,16 @@ test('打开详情才匹配豆瓣，简介和评分在原有详情内更新', as
   const detail = createPostDetail({ root, panel, fetchDoubanDetail(work) {
     return new Promise(resolve => requests.push({ work, resolve }));
   } });
-  const work = { id:'1', title:'律界战争 第一季 War Season 1（2026）全8集', textHtml:'微博原文' };
+  const work = { id:'1', title:'律界战争 第一季 War Season 1（2026）全8集', textHtml:'[剧情] 微博原文' };
   assert.equal(requests.length, 0);
   assert.ok(detail.open(work));
+  assert.deepEqual([...root.querySelectorAll('.post-detail-metadata .download-tag')].map(tag => tag.textContent), ['剧集', '剧情']);
   assert.equal(root.querySelector('.post-detail-body-slot').hidden, false);
   assert.equal(root.querySelector('.post-detail-body').textContent, '');
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(requests[0].work, { title:'律界战争', originalTitle:'War', year:2026, season:1 });
   const body = root.querySelector('.post-detail-body-slot');
+  assert.equal(body.nextElementSibling, root.querySelector('.post-detail-metadata'));
   const synopsis = body.querySelector('.post-detail-body');
   const animations = [];
   Object.defineProperty(body, 'offsetHeight', { get:() => synopsis.hidden ? 18 : 60 });
@@ -33,7 +35,7 @@ test('打开详情才匹配豆瓣，简介和评分在原有详情内更新', as
   assert.equal(body.getAttribute('aria-busy'), 'true');
   assert.equal(synopsis.hidden, true);
   const url = 'https://movie.douban.com/subject/37489171/';
-  requests[0].resolve({ cached:false, details:{ url, synopsis:'剧情概述', rating:{ score:7.7, stars:4, votes:1066 } } });
+  requests[0].resolve({ cached:false, details:{ url, synopsis:'剧情概述', metadata:{ regions:['美国'], genres:['剧情','悬疑'] }, rating:{ score:7.7, stars:4, votes:1066 } } });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(animations[0].frames, [{ opacity:0 }, { opacity:1 }]);
   assert.deepEqual(animations[1].frames, [{ height:'18px' }, { height:'60px' }]);
@@ -42,6 +44,7 @@ test('打开详情才匹配豆瓣，简介和评分在原有详情内更新', as
   assert.equal(body.getAttribute('aria-busy'), 'false');
   assert.equal(root.querySelector('.post-detail-body').textContent, '剧情概述');
   assert.equal(root.querySelector('.post-detail-rating-score').textContent, '豆瓣 7.7 / 10');
+  assert.deepEqual([...root.querySelectorAll('.post-detail-metadata .download-tag')].map(tag => tag.textContent), ['美国', '剧集', '剧情', '悬疑']);
   assert.equal(root.querySelector('.post-detail-rating-stars').style.getPropertyValue('--rating-fill'), '80%');
   assert.equal(JSON.parse(root.querySelector('.post-detail-more').dataset.sourceEntries)[0][0], url);
   detail.close();
@@ -150,7 +153,7 @@ test('IMDb 首次匹配失败时，豆瓣确认 IMDb ID 后会重试并更新评
     fetchDoubanDetail:() => new Promise(resolve => { resolveDouban = resolve; }),
     async fetchImdbRating() {
       if (++imdbRequests === 1) return null;
-      return { url, score:7.1, votes:3000, series:true };
+      return { url, score:7.1, votes:3000, series:true, metadata:{ regions:['美国'], genres:['犯罪'] } };
     },
   });
   detail.open({ id:'1', title:'律界战争 第一季 War Season 1（2026）' });
@@ -163,6 +166,7 @@ test('IMDb 首次匹配失败时，豆瓣确认 IMDb ID 后会重试并更新评
   assert.ok(loading.every(label => label.hidden));
   const score = root.querySelector('.post-detail-imdb');
   assert.equal(score.textContent, 'IMDb 7.1 / 10（全剧）');
+  assert.deepEqual([...root.querySelectorAll('.post-detail-metadata .download-tag')].map(tag => tag.textContent), ['美国', '剧集', '犯罪']);
   assert.equal(score.localName, 'span');
   assert.equal(score.hasAttribute('data-download-url'), false);
   const links = JSON.parse(root.querySelector('.post-detail-more').dataset.sourceEntries);

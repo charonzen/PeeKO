@@ -29,6 +29,12 @@ pub(super) async fn fetch_subject_rating(key: &str, url: &str) -> Result<Option<
     subject_rating(content)
 }
 
+pub(super) async fn fetch_metadata(key: &str, url: &str) -> Result<WorkMetadata, String> {
+    let page = post_json("v1/tools/fetch", key, json!({ "url":url })).await?;
+    let content = page["content"].as_str().ok_or("豆瓣页面暂无资料")?;
+    Ok(WorkMetadata::from_douban(content))
+}
+
 fn detail_sections<'a>(content: &'a str, indexed: &'a str) -> (&'a str, String, Option<Rating>) {
     let mut plot = section(content, "剧情简介");
     let score = rating(content);
@@ -114,6 +120,7 @@ async fn find_douban(
             return Ok(Some(DoubanDetails {
                 url: Some(candidate.url),
                 imdb_id,
+                metadata: Some(WorkMetadata::from_douban(metadata)),
                 synopsis: None,
                 rating: score,
                 rating_saved_at: None,
@@ -131,6 +138,7 @@ async fn find_douban(
                 partial = Some(DoubanDetails {
                     url: Some(candidate.url),
                     imdb_id: crate::imdb::douban_imdb_id(content),
+                    metadata: Some(WorkMetadata::from_douban(metadata)),
                     synopsis: None,
                     rating: None,
                     rating_saved_at: None,
@@ -172,6 +180,7 @@ async fn find_douban(
             url: Some(candidate.url),
             imdb_id,
             synopsis,
+            metadata: Some(WorkMetadata::from_douban(metadata)),
             rating: score,
             rating_saved_at: None,
             synopsis_source: None,
@@ -416,6 +425,7 @@ fn with_public_synopsis(
     let mut details = partial.unwrap_or(DoubanDetails {
         url: None,
         imdb_id: None,
+        metadata: None,
         synopsis: None,
         rating: None,
         rating_saved_at: None,
