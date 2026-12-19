@@ -12,6 +12,11 @@ import { settingRow, settingsStatusButton } from './settings-controls.js';
 const repositoryUrl = 'https://github.com/charonzen/PeeKO';
 const changelogKey = 'peeko.changelogSeen';
 const releases = [
+  { version:'0.9.3', date:'2026-12-20', updates:[
+    ['新增', '其他已订阅账号在评论和楼中楼分享的链接、二维码也会收录。'],
+    ['改进', '刷新优先检查新微博和新增评论，旧内容分批补查。'],
+    ['修复', '修复部分夸克网盘链接被截断的问题。'],
+  ] },
   { version:'0.9.2', date:'2026-12-09', updates:[
     ['新增', '支持在应用内下载更新，校验完成后可以重启安装。'],
     ['改进', '更新记录按版本保留，可查看历史版本。'],

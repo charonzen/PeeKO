@@ -6,6 +6,8 @@ import { createDesktopWatcher, migrateLegacyState, toDisplayPosts } from "../src
 function fixture(fetchStrategy = 'mobile', onProgress = () => {}, comments = [], qrPayloads = {}, mobileComments = []) {
   let state = { schemaVersion: 1, accounts: [], posts: [], contentRangeDays: 30, refreshIntervalHours: 6, linkedWeiboAccount: { linked: true } };
   let requests = 0;
+  const timeline = [];
+  const checked = [];
   const scanned = [];
   let rejectRequests = false;
   const transport = async (command, args) => {
@@ -23,7 +25,10 @@ function fixture(fetchStrategy = 'mobile', onProgress = () => {}, comments = [],
       const url = new URL(args.url);
       let payload = { ok: 1, data: { cards: [] } };
       if (url.hostname === 't.cn') return { status:200, url:'https://pan.quark.cn/s/from-short-qr', text:'', contentType:'text/html' };
-      if (url.pathname.endsWith('/buildComments')) payload.data = comments;
+      if (url.pathname.endsWith('/buildComments')) {
+        checked.push(url.searchParams.get('id'));
+        payload.data = comments;
+      }
       else if (url.pathname.endsWith('/hotflow')) payload.data = { data:mobileComments };
       else if (url.pathname === '/ajax/profile/info') payload.data.user = { id:'12345', idstr:url.searchParams.has('custom') ? '12345' : undefined, screen_name:'测试账号', avatar_hd:'https://tvax2.sinaimg.cn/avatar.jpg' };
       else if (url.searchParams.get('type') === 'uid') payload.data.userInfo = { id: url.searchParams.get('value'), screen_name: '测试账号' };
@@ -31,14 +36,14 @@ function fixture(fetchStrategy = 'mobile', onProgress = () => {}, comments = [],
         const uid = url.searchParams.get('containerid')?.match(/(?:107603|230413|100505)(\d+)/)?.[1] || '12345';
         const post = (id, extra={}) => ({ id, mid:id, created_at: new Date().toISOString(), user: {id:uid,screen_name:'测试账号'}, text:`作品${id} <a href="https://pan.quark.cn/s/${id}">夸克</a>`, pics:[{large:{url:'https://wx1.sinaimg.cn/large/test.jpg'}}], ...extra });
         payload.data.cards = [post('one'), post('repost',{retweeted_status:{id:'original'}}), post('old',{created_at:new Date(Date.now()-100*86400000).toISOString()})].map(mblog=>({card_type:9,mblog}));
-        if (url.pathname.includes('mymblog')) payload.data.list = payload.data.cards.map(card => card.mblog);
+        if (url.pathname.includes('mymblog')) payload.data.list = timeline.length ? timeline.map(item => post(item.id, item)) : payload.data.cards.map(card => card.mblog);
       }
       return { status:200,url:args.url,text:JSON.stringify(payload),contentType:'application/json' };
     }
     throw Error(`Unexpected command: ${command}`);
   };
   const watcher = createDesktopWatcher({ call: transport, fetchStrategy, onProgress });
-  return { watcher, scanned, rejectNetwork() { rejectRequests = true; }, get state() { return state; }, get requests() { return requests; } };
+  return { watcher, scanned, timeline, checked, rejectNetwork() { rejectRequests = true; }, get state() { return state; }, get requests() { return requests; } };
 }
 
 test('桌面网页接口使用相同原创和日期过滤规则', async () => {
@@ -252,4 +257,51 @@ test('刷新进度按账号结束更新计数，并轮流显示仍在采集中�
   assert.match(progress.text(1), /已检测 1\/2 个订阅 · 账号甲/);
   progress.update({ stage:'account-complete', uid:'1', completedAccounts:2 });
   assert.equal(progress.text(), '已检测 2/2 个订阅 · 正在整理同步结果');
+});
+
+test('订阅账号在他人微博楼中楼补链，刷新回填、去重并按 UID 解除关联', async t => {
+  const image = 'https://wx1.sinaimg.cn/large/subscribed.jpg';
+  const link = 'https://pan.baidu.com/s/subscribed';
+  const f = fixture('web', () => {}, [
+    { id:'root', user:{ id:'77777', screen_name:'测试账号' }, text:'https://pan.baidu.com/s/unrelated',
+      comments:[{ id:'reply', user:{ idstr:'98765' }, text:link, pic_url:image }] },
+    { id:'same', user:{ id:98765 }, text:link },
+  ], { [image]:['https://t.cn/short'] });
+  const { engine } = f.watcher;
+  t.after(() => f.watcher.dispose());
+  await engine.addAccount('12345');
+  const links = () => engine.getDownloadLinks(f.state.posts[0]);
+  assert.deepEqual(links(), ['https://pan.quark.cn/s/one']);
+  assert.deepEqual(f.scanned, []);
+  f.state.accounts.push({ uid:'98765', screenName:'测试账号' });
+  await engine.refreshAllAccounts();
+  assert.deepEqual(links(), ['https://pan.quark.cn/s/one', link, 'https://pan.quark.cn/s/from-short-qr']);
+  assert.equal(f.state.posts[0].accountUid, '12345');
+  await engine.removeAccount('98765');
+  assert.deepEqual(links(), ['https://pan.quark.cn/s/one']);
+});
+
+test('评论规则升级只分批检查缓存，新增微博和新增评论不受限，零评论跳过', async t => {
+  const f = fixture('web');
+  t.after(() => f.watcher.dispose());
+  const { engine } = f.watcher;
+  f.timeline.push(...Array.from({length:20}, (_, i) => ({ id:String(i+1), comments_count:1 })));
+  await engine.addAccount('12345');
+  f.state.accounts[0].collectionVersion = 3;
+  for (const post of f.state.posts) {
+    post.quarkCheckVersion = 12;
+    delete post.subscriptionKey;
+    delete post.commentCount;
+  }
+  f.checked.length = 0;
+  await engine.refreshAllAccounts();
+  assert.equal(f.checked.length, 2);
+  const first = [...f.checked];
+  f.checked.length = 0;
+  f.timeline.find(item => item.id === first[0]).comments_count++;
+  f.timeline.push({ id:'new', comments_count:1 }, { id:'empty', comments_count:0 });
+  await engine.refreshAllAccounts();
+  assert.equal(f.checked.length, 4);
+  assert.ok(f.checked.includes(first[0]) && f.checked.includes('new'));
+  assert.ok(!f.checked.includes(first[1]) && !f.checked.includes('empty'));
 });

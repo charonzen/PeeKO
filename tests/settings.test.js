@@ -105,8 +105,8 @@ test('语言选择持久化，设置和更新记录随界面语言切换', async
     assert.equal(app.querySelector('#languageLabel').textContent, 'Language');
     app.querySelector('#openAppChangelog').dispatchEvent(new window.Event('click', { bubbles:true }));
     assert.equal(panel.element.querySelector('#changelogTitle').textContent, 'What’s New');
-    assert.deepEqual([...panel.element.querySelectorAll('.changelog-entries h3')].map(node => node.textContent), ['0.9.2', '0.9.1', '0.9.0', '0.5.0']);
-    assert.deepEqual([...panel.element.querySelectorAll('.changelog-entries time')].map(node => node.getAttribute('datetime')), ['2026-12-09', '2026-12-09', '2026-12-08', '2026-11-28']);
+    assert.deepEqual([...panel.element.querySelectorAll('.changelog-entries h3')].map(node => node.textContent), ['0.9.3', '0.9.2', '0.9.1', '0.9.0', '0.5.0']);
+    assert.deepEqual([...panel.element.querySelectorAll('.changelog-entries time')].map(node => node.getAttribute('datetime')), ['2026-12-20', '2026-12-09', '2026-12-09', '2026-12-08', '2026-11-28']);
     assert.match(panel.element.querySelector('.changelog-entries').textContent, /Improved Weibo short-link resolution/);
     assert.equal(state.changelogUnread, false);
     state.language = setLanguage('zh-Hant', storage);

@@ -16,9 +16,11 @@ const MID_AGE_ENRICHMENT_RETRY_MS = 24 * 60 * 60 * 1000;
 const OLD_POST_ENRICHMENT_RETRY_MS = 7 * DAY_MS;
 const POST_ENRICHMENT_CONCURRENCY = 4;
 const ACCOUNT_REFRESH_CONCURRENCY = 2;
-const POST_ENRICHMENT_VERSION = decodeCommentImage ? 12 : 8;
+const POST_ENRICHMENT_VERSION = decodeCommentImage ? 13 : 9;
 const COMMENT_QR_IMAGE_LIMIT = 6;
+// Only changes to timeline pagination require a full account backfill.
 const POST_COLLECTION_VERSION = 3;
+const CACHED_RECHECKS_PER_ACCOUNT = 2;
 const DEDUPE_TITLE_LENGTH = 4;
 const BRACKET_TITLE_ACCOUNT_UID = "7316388300";
 const PREFERRED_DUPLICATE_ACCOUNT_UID = "1732580774";
@@ -41,7 +43,7 @@ async function addAccount(inputUrl) {
   const existing = state.accounts.find((item) => item.uid === account.uid);
   const existingPostMap = new Map(state.posts.filter(post => String(post.accountUid) === String(account.uid)).map(post => [String(post.id), post]));
   onProgress({ stage: "fetching", uid: account.uid, page: 1 });
-  const result = await fetchOriginalPosts(account.uid, existingPostMap, state.contentRangeDays, existing?.lastContainerid || "", true);
+  const result = await fetchOriginalPosts(account.uid, collectionContext(existingPostMap, [...state.accounts, account]), state.contentRangeDays, existing?.lastContainerid || "", true);
   onProgress({ stage: "saving", uid: account.uid, completed: result.posts.length });
   const posts = result.posts;
   const nextAccount = {
@@ -71,7 +73,7 @@ async function addAccount(inputUrl) {
     ...latestState,
     accounts: nextAccounts,
     posts: normalizePosts(
-      [...mergedPosts.values()].filter((post) => activeAccountUids.has(String(post.accountUid))),
+      [...mergedPosts.values()].filter((post) => activeAccountUids.has(String(post.accountUid))).map(post => retainCommentAuthors(post, activeAccountUids)),
       latestState.contentRangeDays
     ),
     lastRefreshAt: result.mblogs > 0 ? Date.now() : latestState.lastRefreshAt
@@ -106,6 +108,7 @@ async function performRefreshAllAccounts() {
     state.posts.filter(hasDownloadLink).map((post) => String(post.id))
   );
   const postMap = new Map(state.posts.map((post) => [String(post.id), post]));
+  const context = collectionContext(postMap, state.accounts);
   const accounts = [];
   const diagnostics = [];
   let completedAccounts = 0;
@@ -120,7 +123,7 @@ async function performRefreshAllAccounts() {
       try {
         const result = await fetchOriginalPosts(
           account.uid,
-          postMap,
+          context,
           state.contentRangeDays,
           account.lastContainerid,
           Number(account.collectionVersion || 0) < POST_COLLECTION_VERSION
@@ -207,7 +210,7 @@ async function performRefreshAllAccounts() {
     accounts: nextAccounts,
     lastRefreshDiagnostics: diagnostics,
     posts: normalizePosts(
-      [...mergedPosts.values()].filter((post) => activeAccountUids.has(String(post.accountUid))),
+      [...mergedPosts.values()].filter((post) => activeAccountUids.has(String(post.accountUid))).map(post => retainCommentAuthors(post, activeAccountUids)),
       latestState.contentRangeDays
     ),
     lastRefreshAt: hasSuccessfulFetch ? Date.now() : latestState.lastRefreshAt
@@ -274,10 +277,12 @@ async function removeAccount(uidValue) {
   if (!uid) throw new Error("没有找到要删除的账号。");
 
   const state = await getState();
+  const accounts = state.accounts.filter((account) => String(account.uid) !== uid);
+  const active = new Set(accounts.map(account => String(account.uid)));
   const nextState = {
     ...state,
-    accounts: state.accounts.filter((account) => String(account.uid) !== uid),
-    posts: state.posts.filter((post) => String(post.accountUid) !== uid)
+    accounts,
+    posts: state.posts.filter((post) => String(post.accountUid) !== uid).map(post => retainCommentAuthors(post, active))
   };
   await saveState(nextState);
   await updateBadge(nextState);
@@ -519,9 +524,14 @@ async function resolveAccountFromProfileApi(uid) {
   };
 }
 
+function collectionContext(posts, accounts) {
+  const subscribers = new Set(accounts.map(account => String(account.uid)));
+  return { posts, subscribers, rechecks: new Map(), subscriptionKey: [...subscribers].sort().join(",") };
+}
+
 async function fetchOriginalPosts(
   uid,
-  existingPostMap = new Map(),
+  context,
   rangeDays = DEFAULT_CONTENT_RANGE_DAYS,
   preferredContainerid = "",
   forceBackfill = false
@@ -529,7 +539,7 @@ async function fetchOriginalPosts(
   const preferredContainer = preferredContainerid === "ajax-mymblog" ? "" : preferredContainerid;
   const cutoff = Date.now() - normalizeContentRangeDays(rangeDays) * DAY_MS;
   if (fetchStrategy === "web") {
-    const attempt = await fetchPostsFromWebAjax(uid, cutoff, existingPostMap, forceBackfill);
+    const attempt = await fetchPostsFromWebAjax(uid, cutoff, context, forceBackfill);
     return { ...attempt, containerid: "ajax-mymblog", tried: [{ containerid: "ajax-mymblog", ...attempt, posts: undefined, original: attempt.posts.length }] };
   }
   const posts = [];
@@ -546,7 +556,7 @@ async function fetchOriginalPosts(
   const containerIds = await resolveWeiboContainerIds(uid, preferredContainer);
 
   for (const containerid of containerIds) {
-    const attempt = await fetchPostsFromContainer(uid, containerid, cutoff, existingPostMap, forceBackfill);
+    const attempt = await fetchPostsFromContainer(uid, containerid, cutoff, context, forceBackfill);
     diagnostics.tried.push({
       containerid,
       pages: attempt.pages,
@@ -574,7 +584,7 @@ async function fetchOriginalPosts(
   }
 
   if (posts.length === 0) {
-    const attempt = await fetchPostsFromWebProfileHtml(uid, cutoff, existingPostMap);
+    const attempt = await fetchPostsFromWebProfileHtml(uid, cutoff, context);
     diagnostics.tried.push({
       containerid: "web-profile-html",
       pages: attempt.pages,
@@ -599,7 +609,7 @@ async function fetchOriginalPosts(
   }
 
   if (posts.length === 0) {
-    const attempt = await fetchPostsFromWebAjax(uid, cutoff, existingPostMap, forceBackfill);
+    const attempt = await fetchPostsFromWebAjax(uid, cutoff, context, forceBackfill);
     diagnostics.tried.push({
       containerid: "ajax-mymblog",
       pages: attempt.pages,
@@ -625,7 +635,7 @@ async function fetchOriginalPosts(
   return { posts, ...diagnostics };
 }
 
-async function fetchPostsFromWebProfileHtml(uid, cutoff, existingPostMap) {
+async function fetchPostsFromWebProfileHtml(uid, cutoff, context) {
   const posts = [];
   const diagnostics = {
     pages: 0,
@@ -665,7 +675,7 @@ async function fetchPostsFromWebProfileHtml(uid, cutoff, existingPostMap) {
     }
   }
 
-  posts.push(...await enrichPage(uid, originalMblogs, existingPostMap, 1, posts.length));
+  posts.push(...await enrichPage(uid, originalMblogs, context, 1, posts.length));
 
   return { posts, ...diagnostics };
 }
@@ -739,7 +749,7 @@ function scoreContainerId(containerid, uid) {
   return score;
 }
 
-async function fetchPostsFromContainer(uid, containerid, cutoff, existingPostMap, forceBackfill = false) {
+async function fetchPostsFromContainer(uid, containerid, cutoff, context, forceBackfill = false) {
   const posts = [];
   const diagnostics = {
     pages: 0,
@@ -787,14 +797,14 @@ async function fetchPostsFromContainer(uid, containerid, cutoff, existingPostMap
 
       if (isOriginalByAccount(mblog, uid) && createdAt.getTime() >= cutoff) {
         originalRecentCount += 1;
-        if (!existingPostMap.has(String(mblog.id || mblog.mid))) {
+        if (!context.posts.has(String(mblog.id || mblog.mid))) {
           newOriginalCount += 1;
         }
         originalMblogs.push({ mblog, createdAt });
       }
     }
 
-    posts.push(...await enrichPage(uid, originalMblogs, existingPostMap, page, posts.length));
+    posts.push(...await enrichPage(uid, originalMblogs, context, page, posts.length));
 
     if (!forceBackfill && originalRecentCount > 0 && newOriginalCount === 0) break;
     if (hasDatedCardOnPage && !hasRecentCardOnPage) break;
@@ -878,7 +888,7 @@ async function fetchWeiboJsonWithPageContext(url, uid, options = {}) {
   }
 }
 
-async function fetchPostsFromWebAjax(uid, cutoff, existingPostMap, forceBackfill = false) {
+async function fetchPostsFromWebAjax(uid, cutoff, context, forceBackfill = false) {
   const posts = [];
   const diagnostics = {
     pages: 0,
@@ -929,14 +939,14 @@ async function fetchPostsFromWebAjax(uid, cutoff, existingPostMap, forceBackfill
 
       if (isOriginalByAccount(mblog, uid) && createdAt.getTime() >= cutoff) {
         originalRecentCount += 1;
-        if (!existingPostMap.has(String(mblog.id || mblog.mid))) {
+        if (!context.posts.has(String(mblog.id || mblog.mid))) {
           newOriginalCount += 1;
         }
         originalMblogs.push({ mblog, createdAt });
       }
     }
 
-    posts.push(...await enrichPage(uid, originalMblogs, existingPostMap, page, posts.length));
+    posts.push(...await enrichPage(uid, originalMblogs, context, page, posts.length));
 
     if (!forceBackfill && originalRecentCount > 0 && newOriginalCount === 0) break;
     if (hasDatedPostOnPage && !hasRecentPostOnPage) break;
@@ -1448,14 +1458,14 @@ function extractBalancedJsonText(text, startIndex) {
   return "";
 }
 
-async function enrichPage(uid, items, existingPostMap, page, collected) {
+async function enrichPage(uid, items, context, page, collected) {
   const user = items.find(item => item.mblog.user?.avatar_hd || item.mblog.user?.avatar_large || item.mblog.user?.profile_image_url)?.mblog.user;
   if (user) onProgress({ stage: "profile", uid, screenName: user.screen_name || "", avatar: normalizeImageUrl(user.avatar_hd || user.avatar_large || user.profile_image_url) });
   let completed = 0;
   const report = () => onProgress({ stage: "enriching", uid, page, completed, total: items.length, collected });
   report();
   return mapWithConcurrency(items, POST_ENRICHMENT_CONCURRENCY, async ({ mblog, createdAt }) => {
-    const post = await toPost(uid, mblog, createdAt, existingPostMap);
+    const post = await toPost(uid, mblog, createdAt, context);
     completed += 1;
     report();
     return post;
@@ -1467,18 +1477,17 @@ function isOriginalByAccount(mblog, uid) {
   return !mblog.retweeted_status && (!authorUid || String(authorUid) === String(uid));
 }
 
-async function toPost(uid, mblog, createdAt, existingPostMap = new Map()) {
+async function toPost(uid, mblog, createdAt, context) {
   const id = String(mblog.id || mblog.mid);
   const pics = extractPostPics(mblog);
-  const existingPost = existingPostMap.get(id);
+  const existingPost = context.posts.get(id);
   if (existingPost) {
-    const existingDownloadLinks = [...new Set([...getDownloadLinks(existingPost), ...extractWebLinks(mblog).filter(isDownloadLink)])];
-    const enrichmentRetryMs = getEnrichmentRetryMs(createdAt.getTime());
-    const shouldRetryEnrichment = existingPost.quarkCheckVersion !== POST_ENRICHMENT_VERSION
-      || (existingDownloadLinks.length === 0 && Date.now() - Number(existingPost.quarkCheckedAt || 0) >= enrichmentRetryMs);
-    const downloadLinks = shouldRetryEnrichment
-      ? [...new Set([...existingDownloadLinks, ...await runWithEnrichmentSlot(() => findDownloadLinksForMblog(mblog))])]
-      : existingDownloadLinks;
+    const existingDownloadLinks = [...new Set([...ownDownloadLinks(existingPost), ...extractWebLinks(mblog).filter(isDownloadLink)])];
+    const shouldRetryEnrichment = shouldRecheckPost(existingPost, mblog, createdAt, context, uid);
+    const result = shouldRetryEnrichment
+      ? await runWithEnrichmentSlot(() => findDownloadLinksForMblog(mblog, context, uid))
+      : null;
+    const downloadLinks = [...new Set([...existingDownloadLinks, ...(result?.downloadLinks || [])])];
     return {
       ...existingPost,
       textHtml: normalizeHtmlImageUrls(mblog.text || mblog.text_raw || existingPost.textHtml || ""),
@@ -1497,13 +1506,16 @@ async function toPost(uid, mblog, createdAt, existingPostMap = new Map()) {
         avatar: normalizeImageUrl(mblog.user?.avatar_hd || mblog.user?.profile_image_url || existingPost.user?.avatar || "")
       },
       downloadLinks,
+      subscriptionKey: shouldRetryEnrichment ? context.subscriptionKey : existingPost.subscriptionKey,
+      commentCount: mblog.comments_count ?? existingPost.commentCount,
+      commentDownloads: mergeCommentDownloads(existingPost.commentDownloads, result?.commentDownloads),
       quarkCheckedAt: shouldRetryEnrichment ? Date.now() : existingPost.quarkCheckedAt,
       quarkCheckVersion: shouldRetryEnrichment ? POST_ENRICHMENT_VERSION : existingPost.quarkCheckVersion,
       isUnread: Boolean(existingPost.isUnread)
     };
   }
 
-  const downloadLinks = await runWithEnrichmentSlot(() => findDownloadLinksForMblog(mblog));
+  const result = await runWithEnrichmentSlot(() => findDownloadLinksForMblog(mblog, context, uid));
 
   return {
     id,
@@ -1513,7 +1525,9 @@ async function toPost(uid, mblog, createdAt, existingPostMap = new Map()) {
     source: stripHtml(mblog.source || ""),
     textHtml: normalizeHtmlImageUrls(mblog.text || mblog.text_raw || ""),
     pics,
-    downloadLinks,
+    ...result,
+    subscriptionKey: context.subscriptionKey,
+    commentCount: mblog.comments_count,
     quarkCheckedAt: Date.now(),
     quarkCheckVersion: POST_ENRICHMENT_VERSION,
     url: `https://m.weibo.cn/detail/${mblog.id || mblog.mid}`,
@@ -1669,17 +1683,53 @@ function releaseEnrichmentSlot() {
   activeEnrichmentCount -= 1;
 }
 
-async function findDownloadLinksForMblog(mblog) {
+async function findDownloadLinksForMblog(mblog, context, uid) {
   const links = extractWebLinks(mblog);
   const downloadLinks = new Set();
 
   await addDownloadLinksFromPages(links, downloadLinks);
 
-  const commentLinks = await fetchSelfCommentLinks(mblog);
-  const commentDownloads = new Set();
-  await addDownloadLinksFromPages(commentLinks, commentDownloads);
+  if (mblog.comments_count === 0 || mblog.comments_count === "0") {
+    return { downloadLinks: [...downloadLinks], commentDownloads: {} };
+  }
+  const groups = await fetchTrustedCommentLinks(mblog, context.subscribers, String(uid));
+  const commentDownloads = {};
+  for (const [author, links] of groups) {
+    const downloads = new Set();
+    // A direct share must not suppress another share hidden behind a Weibo short URL.
+    const short = [...links].filter(link => /^https?:\/\/t\.cn\//i.test(link));
+    await addDownloadLinksFromPages([...links].filter(link => !short.includes(link)), downloads);
+    if (short.length) {
+      const resolved = new Set();
+      await addDownloadLinksFromPages(short, resolved);
+      resolved.forEach(link => downloads.add(link));
+    }
+    for (const link of downloads) {
+      if (author === String(uid)) downloadLinks.add(link);
+      else (commentDownloads[link] ??= []).push(author);
+    }
+  }
+  return { downloadLinks: [...downloadLinks], commentDownloads };
+}
 
-  return [...new Set([...downloadLinks, ...commentDownloads])];
+function shouldRecheckPost(post, mblog, createdAt, context, uid) {
+  const count = mblog.comments_count;
+  const changed = count != null && post.commentCount != null && Number(count) !== Number(post.commentCount);
+  if (changed && Number(count) > 0) return true;
+  if ((count === 0 || count === "0") && hasDownloadLink(post)) return false;
+
+  const timestamp = createdAt.getTime();
+  const recent = Date.now() - timestamp < 2 * DAY_MS;
+  const stale = post.quarkCheckVersion !== POST_ENRICHMENT_VERSION
+    || post.subscriptionKey !== context.subscriptionKey;
+  const due = Date.now() - Number(post.quarkCheckedAt || 0) >= getEnrichmentRetryMs(timestamp);
+  if (!stale && !(due && (!hasDownloadLink(post) || (recent && count == null)))) return false;
+
+  // New posts and actual comment changes bypass this per-refresh maintenance budget.
+  const used = context.rechecks.get(uid) || 0;
+  if (used >= CACHED_RECHECKS_PER_ACCOUNT) return false;
+  context.rechecks.set(uid, used + 1);
+  return true;
 }
 
 function getEnrichmentRetryMs(createdAt) {
@@ -1727,48 +1777,46 @@ function commentImageUrls(comment) {
   return urls.filter(Boolean);
 }
 
-async function fetchSelfCommentLinks(mblog) {
-  const authorUid = String(mblog.user?.idstr || mblog.user?.id || mblog.user?.uid || "");
+async function fetchTrustedCommentLinks(mblog, subscribers, authorUid) {
   const id = String(mblog.idstr || mblog.id || "");
   const mid = String(mblog.mid || id);
   if (!authorUid || !id) return [];
 
-  const links = new Set();
-  const images = new Set();
+  const groups = new Map();
+  const images = new Map();
   function collect(comments) {
     for (const comment of comments) {
       const uid = String(comment.user?.idstr || comment.user?.id || comment.user?.uid || "");
-      if (uid !== authorUid) continue;
+      if (!uid || (uid !== authorUid && !subscribers.has(uid))) continue;
+      if (!groups.has(uid)) groups.set(uid, new Set());
+      const links = groups.get(uid);
 
       extractQuarkLinks(comment.text || comment.text_raw || "").forEach(link => links.add(link));
       extractWebLinks(comment).forEach(link => links.add(link));
       if (!decodeCommentImage) continue;
       for (const url of commentImageUrls(comment)) {
         if (images.size >= COMMENT_QR_IMAGE_LIMIT) break;
-        images.add(url);
+        if (!images.has(url)) images.set(url, uid);
       }
     }
   }
   collect(await fetchCommentCandidates(id, mid, authorUid));
   // The desktop API sometimes omits the image fields present on the mobile version.
   if (decodeCommentImage && fetchStrategy === "web" && !images.size
-    && ![...links].some(isDownloadLink) && Number(mblog.comments_count) !== 0) {
+    && ![...(groups.get(authorUid) || [])].some(isDownloadLink) && Number(mblog.comments_count) !== 0) {
     collect(await fetchMobileHotflowCommentCandidates(id, mid, authorUid, 1));
   }
-  const decoded = await mapWithConcurrency([...images], 2, async url => {
-    try { return await decodeCommentImage(url); }
-    catch (_error) { return []; }
-  });
-  const shortLinks = new Set();
-  for (const payload of decoded.flat()) {
-    for (const url of extractWebLinks({ text:payload })) {
-      if (isDownloadLink(url)) links.add(url);
-      else if (new URL(url).hostname === "t.cn") shortLinks.add(url);
+  await mapWithConcurrency([...images], 2, async ([url, uid]) => {
+    let payloads;
+    try { payloads = await decodeCommentImage(url); }
+    catch (_error) { return; }
+    for (const payload of payloads) {
+      for (const link of extractWebLinks({ text:payload })) {
+        if (isDownloadLink(link) || new URL(link).hostname === "t.cn") groups.get(uid).add(link);
+      }
     }
-  }
-  const resolved = new Set();
-  await addDownloadLinksFromPages(shortLinks, resolved);
-  return [...new Set([...links, ...resolved])];
+  });
+  return groups;
 }
 
 async function fetchCommentCandidates(id, mid, authorUid) {
@@ -2076,7 +2124,7 @@ function extractQuarkLinks(value) {
   }
 
   const matches = variants.flatMap((candidate) => (
-    candidate.match(/https:\/\/pan\.quark\.cn\/s\/[A-Za-z0-9]+(?:[/?#][^\s"'<>)]*)?/gi) || []
+    candidate.match(/https:\/\/pan\.quark\.cn\/s\/[A-Za-z0-9_-]+(?:[/?#][^\s"'<>)]*)?/gi) || []
   ));
   return [...new Set(matches.map((link) => link.replace(/[，。；、,.]+$/g, "")))];
 }
@@ -2226,6 +2274,29 @@ function isHuajianPost(post) {
 }
 
 function getDownloadLinks(post) {
+  return [...new Set([...ownDownloadLinks(post), ...Object.keys(post.commentDownloads || {}).filter(isDownloadLink)])];
+}
+
+function mergeCommentDownloads(previous, incoming) {
+  if (!incoming) return previous;
+  const merged = { ...previous };
+  for (const [link, authors] of Object.entries(incoming)) {
+    merged[link] = [...new Set([...(merged[link] || []), ...authors])];
+  }
+  return merged;
+}
+
+function retainCommentAuthors(post, active) {
+  if (!post.commentDownloads) return post;
+  const commentDownloads = {};
+  for (const [link, authors] of Object.entries(post.commentDownloads)) {
+    const remaining = authors.filter(uid => active.has(uid));
+    if (remaining.length) commentDownloads[link] = remaining;
+  }
+  return { ...post, commentDownloads };
+}
+
+function ownDownloadLinks(post) {
   const links = Array.isArray(post?.downloadLinks)
     ? post.downloadLinks
     : (Array.isArray(post?.quarkLinks) ? post.quarkLinks : []);
